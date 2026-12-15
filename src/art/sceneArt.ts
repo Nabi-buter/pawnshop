@@ -183,6 +183,18 @@ export function drawSky(mod: string): Sprite {
       const v = t + (bayer(x, y) - 0.5) * 0.25;
       s.set(x, y, v < 0.3 ? ramp[0] : v < 0.65 ? (mod === 'fog' ? ramp[1] : R.ink[3]) : ramp[1]);
     }
+  if (mod === 'aurora') {
+    // hanging curtains of green-teal light, dithered into the dark
+    for (let x = 0; x < 48; x++) {
+      const top = 6 + Math.round(Math.sin(x * 0.35) * 3 + Math.sin(x * 0.11) * 4);
+      const len = 16 + Math.round(Math.sin(x * 0.5 + 1) * 5);
+      for (let y = top; y < top + len; y++) {
+        const k = (y - top) / len;
+        if (bayer(x, y) > 0.25 + k * 0.7) continue;
+        s.set(x, y, k < 0.25 ? R.teal[4] : k < 0.6 ? R.teal[3] : (x + y) % 2 ? R.green[2] : R.teal[2]);
+      }
+    }
+  }
   const big = mod === 'fullmoon' || mod === 'bloodmoon';
   s.ellipse(32, 26, big ? 9 : 6, big ? 9 : 6, moonRamp, { lo: 2, hi: 4 });
   if (!big) s.fellipse(35, 24, 5.5, 5.5, R.ink[3]);
@@ -193,6 +205,15 @@ export function drawSky(mod: string): Sprite {
     if ((x * 7) % 3 === 0) s.rect(x + 3, y + 5, 2, 2, R.fire[3]);
   }
   s.rect(42, 52, 2, 10, R.ink[1]);
+  if (mod === 'fair') {
+    // a string of paper lanterns across the alley
+    for (let x = 0; x < 48; x++) s.set(x, 48 + Math.round(Math.sin((x / 47) * Math.PI) * 5), R.ink[2]);
+    for (const x of [5, 14, 24, 33, 42]) {
+      const y = 49 + Math.round(Math.sin((x / 47) * Math.PI) * 5);
+      s.rect(x - 1, y, 3, 3, (x / 5) % 2 ? R.fire[3] : R.red[3]);
+      s.set(x - 1, y, R.fire[4]);
+    }
+  }
   return s;
 }
 

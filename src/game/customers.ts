@@ -6,6 +6,15 @@ import { TRAITS } from '../data/traits';
 import type { BuyRequest, Customer, GameState, ItemInstance, Look, Personality } from './types';
 import { apparentValue, certifiedValue, makeItem, trueValue } from './valuation';
 import { hasPassive, lv } from './state';
+import { setBuyerBonus } from '../data/sets';
+
+/** tonight's rumour: fashionable categories fetch more, unfashionable less */
+export function marketMult(s: GameState, cat: string) {
+  if (!s.market) return 1;
+  if (s.market.hot === cat) return 1.35;
+  if (s.market.cold === cat) return 0.75;
+  return 1;
+}
 
 let cid = 0;
 export function custId() {
@@ -41,7 +50,7 @@ function pickArchetype(s: GameState, rng: RNG) {
 
 export function pickItemDef(s: GameState, rng: RNG, rarityBoost = 1) {
   const m = mod(s);
-  const boost = rarityBoost * (m.rarityBoost ?? 1) * (1 + lv(s, 'sign') * 0.35) * (hasPassive(s, 'compass') ? 1.3 : 1);
+  const boost = rarityBoost * (m.rarityBoost ?? 1) * (1 + lv(s, 'sign') * 0.35) * (hasPassive(s, 'compass') ? 1.3 : 1) * (s.sets?.includes('stars') ? 1.2 : 1);
   const repF = Math.min(1, s.rep / 40);
   const w = [100, 45 * boost, (12 + 18 * repF) * boost, (1.5 + 6 * repF) * boost * boost, (0.2 + 1.2 * repF) * boost * boost];
   const rarity = rng.weighted(w.map((x, i) => [i, x] as const));
@@ -77,7 +86,7 @@ export function perceived(it: ItemInstance, p: Personality, rng: RNG): number {
 
 export function priceSeller(c: Customer, rng: RNG, s: GameState) {
   const it = c.item!;
-  const per = Math.max(4, perceived(it, c.personality, rng));
+  const per = Math.max(4, perceived(it, c.personality, rng) * (1 + (marketMult(s, ITEM_MAP[it.def].cat) - 1) * 0.5));
   const desp = mod(s).desperation ?? 0;
   let floor = per * Math.max(0.35, FLOOR[c.personality] - desp);
   let ask = per * rng.range(1.12, 1.3);
@@ -131,6 +140,7 @@ export function generateSeller(s: GameState, rng: RNG, intent: 'sell' | 'pawn' =
 export function makeRequest(s: GameState, rng: RNG, preferOwned = true): BuyRequest {
   const owned = s.inventory.filter((i) => !ITEM_MAP[i.def].storyOnly && !s.vitrine.includes(i.uid));
   const r = rng.next();
+  if (s.market?.hot && rng.chance(0.25)) return { kind: 'cat', value: s.market.hot, label: `${CAT_NAMES[s.market.hot]} 종류`, budget: 0, mult: 1.45 };
   // bias requests towards things the player actually has so buyers are useful
   if (preferOwned && owned.length && rng.chance(0.7)) {
     const it = rng.pick(owned);
@@ -201,7 +211,8 @@ export function priceBuyer(c: Customer, it: ItemInstance, s: GameState, rng: RNG
   const match = matchesRequest(it, c.want!);
   let base = certifiedValue(it);
   if (match && c.want!.value === 'cursed') base = apparentValue(it); // curse-hunters ignore the curse discount
-  const ceiling = base * (match ? c.want!.mult : 0.95) * BUYER_GREED[c.personality] * (hasPassive(s, 'lucky_cat') ? 1.15 : 1) * ((mod(s).id === 'starfall') ? 1.1 : 1);
+  const cat = ITEM_MAP[it.def].cat;
+  const ceiling = base * (match ? c.want!.mult : 0.95) * BUYER_GREED[c.personality] * (hasPassive(s, 'lucky_cat') ? 1.15 : 1) * (mod(s).id === 'starfall' || mod(s).id === 'fair' ? 1.1 : 1) * marketMult(s, cat) * setBuyerBonus(s, cat);
   c.floor = Math.max(3, Math.round(ceiling)); // most they'd pay
   c.ask = Math.max(2, Math.round(ceiling * rng.range(0.55, 0.72))); // opening bid
   return match;

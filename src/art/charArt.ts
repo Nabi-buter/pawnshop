@@ -291,6 +291,50 @@ export function drawCharacter(look: Look, expr: Expr): Sprite {
       s.ellipse(cx, hy + 9, 9, 3, R.bone, { lo: 2, hi: 4, dither: false });
       break;
     }
+    case 'mushroom': {
+      // a broad spotted cap over a pale stem-face
+      s.ellipse(cx, hy + 2, 11, 13, skin, { lo: 1, hi: 4, dither: false });
+      const cap = rp(look.hair || 'red');
+      s.ellipse(cx, hy - 9, 24, 12, cap, { lo: 1, hi: 4, dither: false });
+      s.rect(cx - 22, hy - 4, 44, 3, cap[0]);
+      for (let x = cx - 18; x <= cx + 18; x += 3) s.set(x, hy - 2, R.bone[2]);
+      for (const [dx, dy, r] of [[-12, -12, 3], [3, -16, 2.5], [13, -9, 3], [-3, -9, 2], [18, -13, 1.5], [-19, -7, 1.5]] as const) {
+        s.fellipse(cx + dx, hy + dy, r, r * 0.8, R.white[3]);
+        s.set(cx + dx - 1, hy + dy - 1, R.white[4]);
+      }
+      eyes(s, look, cx, ey + 3, 4, expr);
+      s.set(cx - 7, ey + 6, R.rose[3]);
+      s.set(cx + 7, ey + 6, R.rose[3]);
+      mouth(s, cx, hy + 10, expr);
+      break;
+    }
+    case 'rat': {
+      const fr = skin;
+      // round ears
+      s.ellipse(cx - 13, hy - 10, 7, 7, fr, { lo: 1, hi: 3, dither: false });
+      s.ellipse(cx + 13, hy - 10, 7, 7, fr, { lo: 0, hi: 3, dither: false });
+      s.fellipse(cx - 13, hy - 10, 4, 4, R.rose[2]);
+      s.fellipse(cx + 13, hy - 10, 4, 4, R.rose[1]);
+      // head tapering to snout
+      s.ellipse(cx, hy, 13, 12, fr, { lo: 1, hi: 4, dither: false });
+      s.ellipse(cx, hy + 8, 7, 6, fr, { lo: 2, hi: 4, dither: false });
+      s.fellipse(cx, hy + 11, 2, 1.5, R.rose[3]);
+      for (const d of [-1, 1]) {
+        s.line(cx + d * 5, hy + 10, cx + d * 16, hy + 8, fr[4]);
+        s.line(cx + d * 5, hy + 11, cx + d * 16, hy + 12, fr[4]);
+      }
+      if (expr === 'blink') {
+        s.line(cx - 7, ey, cx - 4, ey, INK);
+        s.line(cx + 4, ey, cx + 7, ey, INK);
+      } else {
+        s.fellipse(cx - 6, ey, 2, 2.2, INK);
+        s.fellipse(cx + 6, ey, 2, 2.2, INK);
+        s.set(cx - 7, ey - 1, R.white[4]);
+        s.set(cx + 5, ey - 1, R.white[4]);
+      }
+      if (expr === 'happy' || expr === 'talk') s.rect(cx - 1, hy + 13, 3, 2, R.white[4]);
+      break;
+    }
     case 'owl': {
       s.ellipse(cx, hy, 16, 15, skin, { lo: 1, hi: 4, dither: false });
       s.poly([[cx - 15, hy - 8], [cx - 12, hy - 20], [cx - 6, hy - 12]], skin[2]);

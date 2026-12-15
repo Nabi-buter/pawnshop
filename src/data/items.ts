@@ -257,6 +257,64 @@ export const ITEMS: ItemDef[] = [
     lore: '밤의 여왕은 왕관을 전당포에 맡기고 낮을 보러 떠났다. 아직 찾으러 오지 않았다.',
     secrets: [...metal(0.5), { trait: 'enchanted', p: 0.5 }, { trait: 'provenance', p: 0.5 }, { trait: 'cursed', p: 0.2 }],
   },
+  // ───────── 추가 물건 ─────────
+  {
+    id: 'raven_quill', name: '까마귀 깃펜', unknown: '검은 깃털', cat: 'trinket', rarity: 0, base: 24,
+    desc: '잉크를 찍지 않아도 글씨가 써진다. 대부분은 남의 비밀이다.',
+    lore: '까마귀 상인들은 깃펜 하나로 계약서를 쓴다. 지워지지 않는 잉크는 그들의 깃털에서 나온다.',
+    secrets: [{ trait: 'enchanted', p: 0.1 }, { trait: 'inscription', p: 0.3 }, { trait: 'maker', p: 0.15 }, { trait: 'stolen', p: 0.15 }, { trait: 'haunted', p: 0.08 }],
+  },
+  {
+    id: 'glass_eye', name: '유리 의안', unknown: '유리구슬', cat: 'oddity', rarity: 0, base: 30,
+    desc: '홍채가 정교하게 그려져 있다. 가끔 눈이 마주치는 기분이 든다.',
+    lore: '의안 장인은 손님의 남은 눈을 보고 색을 골랐다. 이 눈의 주인은 두 눈이 모두 달랐다.',
+    secrets: [{ trait: 'haunted', p: 0.18 }, { trait: 'crack', p: 0.25 }, { trait: 'maker', p: 0.2 }, { trait: 'cursed', p: 0.1 }],
+    variants: ['sapphire', 'emerald', 'amethyst', 'fire'],
+  },
+  {
+    id: 'thimble', name: '재봉사의 골무', unknown: '작은 금속 컵', cat: 'trinket', rarity: 0, base: 20,
+    desc: '바늘 자국이 별자리처럼 찍혀 있다.',
+    lore: '자정의 재봉사는 그림자를 꿰매 주는 일을 했다. 골무가 닳은 만큼 그림자가 덜 흩어졌다.',
+    secrets: [...metal(0.35), { trait: 'compartment', p: 0.15 }, { trait: 'enchanted', p: 0.08 }],
+  },
+  {
+    id: 'mushroom_jar', name: '반딧버섯 유리병', unknown: '이끼 낀 병', cat: 'vial', rarity: 1, base: 105,
+    desc: '병 속 버섯들이 숨 쉬듯 깜박인다. 뚜껑을 열면 숲 냄새가 난다.',
+    lore: '버섯족은 빛나는 포자를 병에 담아 길손에게 판다. 밤길을 잃지 말라는 축복이다.',
+    secrets: [{ trait: 'enchanted', p: 0.3 }, { trait: 'crack', p: 0.25 }, { trait: 'cursed', p: 0.08 }, { trait: 'maker', p: 0.15 }],
+  },
+  {
+    id: 'ship_bottle', name: '병 속의 범선', unknown: '먼지 쌓인 병', cat: 'oddity', rarity: 1, base: 115,
+    desc: '돛이 아주 미세하게 흔들린다. 병 안에는 바람이 분다.',
+    lore: '돌아오지 않은 배의 선장들은 마지막으로 이 병 속에 들어간다는 이야기가 있다.',
+    secrets: [{ trait: 'haunted', p: 0.25 }, { trait: 'maker', p: 0.25 }, { trait: 'crack', p: 0.2 }, { trait: 'provenance', p: 0.12 }],
+  },
+  {
+    id: 'gauntlet', name: '기사의 건틀릿', unknown: '녹슨 쇠장갑', cat: 'arms', rarity: 1, base: 130,
+    desc: '손가락 마디마다 작은 문장이 박혀 있다. 한쪽뿐이다.',
+    lore: '새벽 기사단의 건틀릿은 한 쌍이 아니라 한 짝씩 만들어졌다. 나머지 손은 동료의 손을 잡으라고.',
+    secrets: [...metal(0.2), { trait: 'provenance', p: 0.2 }, { trait: 'crack', p: 0.25 }, { trait: 'forgery', p: 0.15 }, { trait: 'inscription', p: 0.2 }],
+  },
+  {
+    id: 'silver_lyre', name: '은빛 리라', unknown: '줄 달린 틀', cat: 'instrument', rarity: 2, base: 360,
+    desc: '줄을 튕기지 않았는데 소리가 남는다. 방금 누가 연주한 것처럼.',
+    lore: '달의 궁정 악사는 이 리라로 자장가를 연주했다. 그 노래를 들은 이는 꿈속에서 새벽을 보았다.',
+    secrets: [...metal(0.35), { trait: 'enchanted', p: 0.35 }, { trait: 'haunted', p: 0.25 }, { trait: 'maker', p: 0.3 }, { trait: 'forgery', p: 0.12 }],
+  },
+  {
+    id: 'mirror_shard', name: '거울의 파편', unknown: '날카로운 유리', cat: 'relic', rarity: 2, base: 300,
+    desc: '비친 얼굴이 한 박자 늦게 움직인다.',
+    lore: '거짓을 비추지 못하는 거울이 있었다. 위조범들이 그 거울을 깨뜨렸고, 조각들은 아직도 진실만 비춘다.',
+    secrets: [{ trait: 'haunted', p: 0.4 }, { trait: 'enchanted', p: 0.3 }, { trait: 'cursed', p: 0.2 }, { trait: 'provenance', p: 0.2 }],
+    passive: { id: 'mirror', text: '진열 효과: 거울이 진실을 비춘다. 확대경 감정에 시간이 들지 않는다.' },
+  },
+  {
+    id: 'dream_jar', name: '꿈을 담은 병', unknown: '비어 보이는 병', cat: 'vial', rarity: 3, base: 950,
+    desc: '들여다볼 때마다 다른 풍경이 보인다. 대부분은 남의 꿈이다.',
+    lore: '꿈 채집가는 잠든 도시를 돌며 버려진 꿈을 병에 담았다. 아무도 기억하지 못하는 꿈일수록 값이 나갔다.',
+    secrets: [{ trait: 'enchanted', p: 0.6 }, { trait: 'haunted', p: 0.3 }, { trait: 'maker', p: 0.3 }, { trait: 'crack', p: 0.15 }],
+    passive: { id: 'dream', text: '진열 효과: 감정 도구를 쓸 때마다 시간이 3분 덜 든다.' },
+  },
   // ───────── 이야기 전용 ─────────
   {
     id: 'clock_hand_hour', name: '시침', unknown: '검은 금속 조각', cat: 'relic', rarity: 4, base: 0, storyOnly: true,

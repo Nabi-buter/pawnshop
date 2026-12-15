@@ -5,6 +5,7 @@ import { ShopScene } from './scene';
 import { Appraisal } from './appraisal';
 import { el, btn, esc, coin, typewrite, stars } from './dom';
 import { icon } from '../art/icons';
+import { logoCanvas } from './skin';
 import { itemSprite } from '../art/itemArt';
 import { itemIcon } from '../art/sceneArt';
 import { charSprite } from '../art/charArt';
@@ -18,6 +19,8 @@ import { knownRange, certifiedValue, trueValue, displayName, COND_NAMES } from '
 import { haggleSell, haggleBuy, priceBuyer, matchesRequest, mod, HaggleResult } from '../game/customers';
 import { startNight, nextCustomer, buyFrom, pawnFrom, redeem, sellTo, reportStolen, openPayload, deliver, endNight, NightCard, refreshCommissions, acquire } from '../game/night';
 import { BEAT_MAP, Outcome, Reward, Choice, titheAmount, titheDue } from '../game/story';
+import { COLLECTIONS, checkSets, setHas, setProgress } from '../data/sets';
+import { canRestore, restore, restoreCost, restoreCap } from '../game/night';
 
 type Phase = 'title' | 'night' | 'dawn' | 'ending' | 'over';
 
@@ -50,6 +53,7 @@ export class App {
   private titleEl: HTMLElement | null = null;
 
   constructor(root: HTMLElement) {
+    root.querySelector('#boot')?.remove();
     this.stage = el('div', 'stage');
     root.appendChild(this.stage);
     this.sceneCv = el('canvas', 'scene');
@@ -74,10 +78,14 @@ export class App {
 
   // ── infra ─────────────────────────────────────────
   fit() {
-    const sx = window.innerWidth / 1280;
-    const sy = window.innerHeight / 720;
-    const k = Math.min(sx, sy);
-    this.stage.style.transform = `translate(-50%,-50%) scale(${k})`;
+    // snap to half-steps of device pixels so the 2px UI grid and the 4px scene grid stay crisp
+    const dpr = window.devicePixelRatio || 1;
+    const raw = Math.min(window.innerWidth / 1280, window.innerHeight / 720) * dpr;
+    const snapped = raw >= 1 ? Math.floor(raw * 2) / 2 : raw;
+    const k = snapped / dpr;
+    const x = Math.round(((window.innerWidth - 1280 * k) / 2) * dpr) / dpr;
+    const y = Math.round(((window.innerHeight - 720 * k) / 2) * dpr) / dpr;
+    this.stage.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
   }
   loadSettings() {
     try {
@@ -102,11 +110,32 @@ export class App {
   };
   save() {
     if (this.phase === 'title' || this.s.ended === 'dark') return;
+    for (const c of checkSets(this.s)) {
+      setTimeout(() => {
+        audio.play('legend');
+        this.toast(`수집 완성 · 「${c.name}」<br><span class="small">+${c.reward.coins}냥 · 명성 +${c.reward.rep} · ${c.perk}</span>`, 'gold', 6000);
+        this.renderHud();
+      }, 300);
+    }
     G.save(this.s);
+  }
+  /** in-game yes/no (native confirm() is blocked in sandboxed frames) */
+  confirmBox(text: string, yes: string, onYes: () => void, no = '그만둔다') {
+    const o = el('div', 'overlay');
+    const p = el('div', 'panel event-card');
+    p.innerHTML = `<div class="ec-text">${esc(text)}</div>`;
+    const acts = el('div', 'ec-acts');
+    acts.appendChild(btn(yes, () => (this.popOverlay(), onYes()), 'btn primary'));
+    acts.appendChild(btn(no, () => this.popOverlay(), 'btn'));
+    p.appendChild(acts);
+    o.appendChild(p);
+    this.pushOverlay(o);
+    audio.play('open');
   }
   toast(html: string, tone: 'good' | 'bad' | 'neutral' | 'gold' = 'neutral', ms = 2600) {
     const t = el('div', 'toast ' + tone, html);
     this.toasts.appendChild(t);
+    while (this.toasts.children.length > 3) this.toasts.firstElementChild!.remove();
     setTimeout(() => t.classList.add('out'), ms);
     setTimeout(() => t.remove(), ms + 400);
   }
@@ -198,18 +227,17 @@ export class App {
     this.s.minute = 60;
     audio.setMood('title');
     const t = el('div', 'title-screen');
-    t.innerHTML = `
-      <div class="logo">
-        <div class="logo-en">MIDNIGHT PAWNSHOP</div>
-        <div class="logo-ko">자정의 전당포</div>
-        <div class="logo-sub">새벽이 오기 전에, 물건의 진짜 이야기를 찾아라</div>
-      </div>`;
+    const logo = el('div', 'logo');
+    logo.appendChild(logoCanvas());
+    logo.appendChild(el('div', 'logo-ko', '자정의 전당포'));
+    logo.appendChild(el('div', 'logo-sub', '새벽이 오기 전에, 물건의 진짜 이야기를 찾아라'));
+    t.appendChild(logo);
     const menu = el('div', 'title-menu');
     const save = G.load();
     if (save) menu.appendChild(btn('이어하기', () => this.continueGame(), 'btn big', { sub: `제 ${save.night} 밤 · ${save.coins.toLocaleString('ko-KR')}냥` }));
     menu.appendChild(
       btn('새로 시작', () => {
-        if (save && !confirm('저장된 진행이 사라집니다. 새로 시작할까요?')) return;
+        if (save) return this.confirmBox('저장된 진행이 사라집니다. 새로 시작할까요?', '새로 시작한다', () => this.newGame());
         this.newGame();
       }, 'btn big'),
     );
@@ -291,7 +319,7 @@ export class App {
     this.scene.setCustomer(null);
     this.scene.putItem(null);
     const banner = el('div', 'overlay night-banner');
-    banner.innerHTML = `<div class="nb-night">제 ${this.s.night} 밤</div><div class="nb-mod">${m.name}</div><div class="nb-desc">${m.desc}</div>${this.s.night % TITHE_EVERY === 0 ? `<div class="nb-tithe">새벽 전에 등불 징수인이 기름값 ${titheAmount(this.s).toLocaleString('ko-KR')}냥을 받으러 온다.</div>` : ''}`;
+    banner.innerHTML = `<div class="nb-night">제 ${this.s.night} 밤</div><div class="nb-mod">${m.name}</div><div class="nb-desc">${m.desc}</div>${this.s.market?.hot ? `<div class="nb-market">오늘 밤의 소문 — <span class="up">${CAT_NAMES[this.s.market.hot]}</span> 값이 오르고, <span class="down">${CAT_NAMES[this.s.market.cold]}</span>은(는) 찬밥 신세다.</div>` : ''}${this.s.night % TITHE_EVERY === 0 ? `<div class="nb-tithe">새벽 전에 등불 징수인이 기름값 ${titheAmount(this.s).toLocaleString('ko-KR')}냥을 받으러 온다.</div>` : ''}`;
     this.pushOverlay(banner);
     audio.play('clock');
     const go = () => {
@@ -351,6 +379,7 @@ export class App {
     const nextT = Math.ceil(s.night / TITHE_EVERY) * TITHE_EVERY;
     tithe.textContent = titheDue(s) && !s.flags['tithe_' + s.night] ? `오늘 새벽 기름값: ${titheAmount(s).toLocaleString('ko-KR')}냥` : `다음 기름값: 제 ${nextT === s.night ? nextT + TITHE_EVERY : nextT} 밤`;
     left.appendChild(tithe);
+    if (s.market?.hot) left.appendChild(el('div', 'hud-market small', `소문 <span class="up">▲${CAT_NAMES[s.market.hot]}</span> <span class="down">▼${CAT_NAMES[s.market.cold]}</span>`));
     const btns = el('div', 'hud-btns');
     const mk = (ic: string, label: string, f: () => void, badge = '') => {
       const b = btn(label, f, 'hbtn');
@@ -401,9 +430,10 @@ export class App {
     return this.rng.pick(lines);
   }
   closeEarly() {
-    if (!confirm('오늘 밤 영업을 마칠까요? 남은 손님은 돌아갑니다.')) return;
-    this.s.minute = G.nightEnd(this.s);
-    this.dawnArrives();
+    this.confirmBox('오늘 밤 영업을 마칠까요? 남은 손님은 돌아갑니다.', '셔터를 내린다', () => {
+      this.s.minute = G.nightEnd(this.s);
+      this.dawnArrives();
+    });
   }
 
   callNext() {
@@ -563,7 +593,7 @@ export class App {
     list.push(btn(c.intent === 'pawn' ? '대출 금액 협상' : '가격 협상', () => this.openHaggle(), 'btn primary', { sub: `호가 ${c.ask.toLocaleString('ko-KR')}냥` }));
     tea();
     if (it.revealed.includes('stolen')) list.push(btn('야경대에 신고한다', () => this.report(), 'btn warn', { sub: '명성 +3' }));
-    for (const ch of beat?.extra?.(this.s) ?? []) list.push(btn(ch.label, () => this.runChoice(ch), 'btn', { disabled: ch.disabled, sub: ch.sub }));
+    for (const ch of beat?.extra?.(this.s, c) ?? []) list.push(btn(ch.label, () => this.runChoice(ch), 'btn', { disabled: ch.disabled, sub: ch.sub }));
     list.push(btn('거절한다', () => this.decline(), 'btn ghost'));
     const pawnNote = c.intent === 'pawn' ? ` <span class="dim">· 전당: 사흘 뒤 이자 30%를 붙여 되찾으러 온다 (안 오면 물건은 내 것)</span>` : '';
     this.actions(`<b>${displayName(it)}</b> ${stars(it.condition)} · 추정 ${coin(lo)}~${hi.toLocaleString('ko-KR')}냥 · 손님 호가 <b class="ask">${coin(c.ask)}냥</b>${pawnNote}`, list);
@@ -609,6 +639,13 @@ export class App {
       this.save();
       return this.bigReveal(def.id, 0, `대시계의 ${def.name}을(를) 되찾았다!`, def.desc + `\n\n(${G.handsCollected(this.s)}/3)`, () => this.grantRewards(rs, done), true);
     }
+    if (r.kind === 'letter') {
+      if (!this.s.letters.includes(r.id)) {
+        this.s.letters.push(r.id);
+        this.toast('편지를 받았다. 「편지」에서 읽을 수 있다.', 'gold', 3600);
+      }
+      return this.grantRewards(rs, done);
+    }
     // item (e.g. Kallix box): it goes straight to inventory, unappraised
     const it = r.item;
     if (this.s.inventory.length >= G.capacity(this.s) + 2) {
@@ -642,6 +679,7 @@ export class App {
     this.appraisal = new Appraisal(this.overlays, this.s, it, {
       context: withCustomer && c ? `손님 호가: <b>${c.ask.toLocaleString('ko-KR')}냥</b>${c.intent === 'pawn' ? ' (대출)' : ''}` : it.paid ? `매입가: ${it.paid.toLocaleString('ko-KR')}냥` : '',
       onTime: (m) => {
+        if (m <= 0) return;
         this.addMinutes(m);
         this.toast(`-${m}분`, 'neutral', 1200);
       },
@@ -721,8 +759,8 @@ export class App {
     const render = () => {
       meter.innerHTML = `
         <div class="hg-range" style="left:${pct(lo)}%;width:${Math.max(0.8, pct(hi) - pct(lo))}%"></div>
-        <div class="hg-mark ask" style="left:${pct(c.ask)}%"><span>${selling ? '손님 제시' : '손님 호가'}<br><b>${c.ask.toLocaleString('ko-KR')}</b></span></div>
-        <div class="hg-mark you" style="left:${pct(offer)}%"><span>내 제안<br><b>${offer.toLocaleString('ko-KR')}</b></span></div>`;
+        <div class="hg-mark ask" style="left:${pct(c.ask)}%"><span>${selling ? '손님 제시' : '손님 호가'} <b>${c.ask.toLocaleString('ko-KR')}</b></span></div>
+        <div class="hg-mark you" style="left:${pct(offer)}%"><span>내 제안 <b>${offer.toLocaleString('ko-KR')}</b></span></div>`;
       val.textContent = offer.toLocaleString('ko-KR');
       slider.value = String(offer);
       const can = selling || offer <= this.s.coins;
@@ -915,7 +953,7 @@ export class App {
       const [lo, hi] = knownRange(it);
       detail.appendChild(scaledCanvas(itemSprite(it.def, it.variant).canvas(), 4));
       detail.appendChild(el('div', 'dt-name', `<span style="color:${it.identified ? RARITY_COLORS[d.rarity] : '#e6d7b4'}">${displayName(it)}</span>`));
-      detail.appendChild(el('div', 'dt-meta small', `${it.identified ? RARITY_NAMES[d.rarity] + ' · ' : ''}${CAT_NAMES[d.cat]} · ${stars(it.condition)} ${COND_NAMES[it.condition - 1]}`));
+      detail.appendChild(el('div', 'dt-meta small', `${it.identified ? RARITY_NAMES[d.rarity] + ' · ' : ''}${CAT_NAMES[d.cat]} · ${stars(it.condition)} ${COND_NAMES[it.condition - 1]}${it.restored ? ' · 손질됨' : ''}`));
       detail.appendChild(el('div', 'dt-val', `추정 ${coin(lo)}${lo !== hi ? '~' + hi.toLocaleString('ko-KR') : ''}냥 <span class="dim small">· 증명된 가치 ${certifiedValue(it).toLocaleString('ko-KR')} · 매입 ${it.paid.toLocaleString('ko-KR')}</span>`));
       const tr = el('div', 'dt-traits');
       for (const t of it.revealed) tr.appendChild(el('span', 'chip ' + (TRAITS[t].good === true ? 'good' : TRAITS[t].good === false ? 'bad' : 'odd'), TRAITS[t].name));
@@ -944,13 +982,27 @@ export class App {
             this.renderHud();
           }, 'btn', { sub: d.passive && it.identified ? '효과 있음' : '' }));
         }
+        if (restoreCap(s) > 0 && !d.storyOnly && !this.cur) {
+          const cost = restoreCost(it);
+          const ok = canRestore(s, it);
+          acts.appendChild(btn('작업대에서 복원한다', () => {
+            if (s.coins < cost) return this.toast('복원 재료를 살 돈이 부족하다.', 'bad');
+            const msg = restore(s, it);
+            audio.play('discover');
+            this.toast(msg, 'good', 3200);
+            drawGrid();
+            drawDetail();
+            this.renderHud();
+            this.save();
+          }, 'btn', { disabled: !ok || s.coins < cost, sub: it.restored ? '이미 손질했다' : it.condition >= restoreCap(s) ? '더 손볼 곳이 없다' : `재료비 ${cost}냥 · 상태 상승` }));
+        }
         for (const com of s.commissions.filter((k) => matchesRequest(it, k.req))) {
           acts.appendChild(btn(`의뢰 납품: ${com.patron}`, () => this.deliverCom(com, it), 'btn primary', { sub: `+${com.reward}냥` }));
         }
         if (!d.storyOnly && !this.cur)
           acts.appendChild(btn('고물상에 넘긴다', () => {
             const v = Math.max(1, Math.round(certifiedValue(it) * 0.45));
-            if (!confirm(`${displayName(it)}을(를) ${v}냥에 넘길까요?`)) return;
+            this.confirmBox(`${displayName(it)}을(를) 고물상에 ${v}냥에 넘길까요?`, '넘긴다', () => {
             s.inventory = s.inventory.filter((x) => x.uid !== it.uid);
             s.vitrine = s.vitrine.filter((u) => u !== it.uid);
             s.coins += v;
@@ -961,6 +1013,7 @@ export class App {
             drawDetail();
             this.renderHud();
             this.save();
+            });
           }, 'btn ghost', { sub: `${Math.max(1, Math.round(certifiedValue(it) * 0.45))}냥` }));
       }
       detail.appendChild(acts);
@@ -1013,10 +1066,42 @@ export class App {
     const totalTraits = all.reduce((a, d) => a + d.secrets.length, 0);
     const foundTraits = all.reduce((a, d) => a + (s.codex[d.id]?.traits.filter((t) => d.secrets.some((x) => x.trait === t)).length ?? 0), 0);
     const head = el('div', 'panel-head');
-    head.innerHTML = `<div class="ph-title">물건 도감</div><div class="ph-sub dim">발견 ${seen}/${all.length} · 밝혀낸 비밀 ${foundTraits}/${totalTraits}</div>`;
+    head.innerHTML = `<div class="ph-title">물건 도감</div><div class="ph-sub dim">발견 ${seen}/${all.length} · 밝혀낸 비밀 ${foundTraits}/${totalTraits} · 수집 ${s.sets.length}/${COLLECTIONS.length}</div>`;
+    const tabs = el('div', 'tabs');
+    const tItems = btn('물건', () => setTab(false), 'btn sm tab on');
+    const tSets = btn('수집 세트', () => setTab(true), 'btn sm tab');
+    tabs.append(tItems, tSets);
+    head.appendChild(tabs);
     head.appendChild(btn('닫기', () => this.popOverlay(), 'btn ghost sm'));
     p.appendChild(head);
+    const setsView = el('div', 'sets hidden');
+    for (const c of COLLECTIONS) {
+      const done = s.sets.includes(c.id);
+      const card = el('div', 'set-card' + (done ? ' done' : ''));
+      const prog = setProgress(s, c);
+      card.innerHTML = `<div class="set-top"><div class="set-name">${c.name}</div><div class="set-prog">${prog}/${c.items.length}</div></div><div class="set-desc">${c.desc}</div>`;
+      const row = el('div', 'set-items');
+      for (const id of c.items) {
+        const has = setHas(s, id);
+        const spr = itemIcon(id, 0);
+        const cv = scaledCanvas(has ? spr.canvas() : spr.silhouette('#2a2040'), 3);
+        cv.title = has || s.codex[id]?.seen ? ITEM_MAP[id].name : '???';
+        row.appendChild(cv);
+      }
+      card.appendChild(row);
+      card.appendChild(el('div', 'set-perk', `${done ? '달성 · ' : ''}${c.perk} <span class="dim">(완성 보상 ${c.reward.coins}냥 · 명성 +${c.reward.rep})</span>`));
+      if (done) card.appendChild(el('div', 'stamp', '완성'));
+      setsView.appendChild(card);
+    }
+    p.appendChild(setsView);
     const body = el('div', 'inv-body');
+    const setTab = (sets: boolean) => {
+      audio.play('click');
+      setsView.classList.toggle('hidden', !sets);
+      body.classList.toggle('hidden', sets);
+      tItems.classList.toggle('on', !sets);
+      tSets.classList.toggle('on', sets);
+    };
     const grid = el('div', 'codex-grid');
     const detail = el('div', 'inv-detail');
     body.append(grid, detail);
@@ -1160,8 +1245,13 @@ export class App {
     p.appendChild(ts);
     const acts = el('div', 'set-acts');
     acts.appendChild(btn('전체 화면', () => {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen?.();
+      const fail = () => this.toast('이 창에서는 전체 화면을 쓸 수 없다.', 'bad');
+      try {
+        const r = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+        r?.catch?.(fail);
+      } catch {
+        fail();
+      }
     }, 'btn'));
     if (this.phase !== 'title')
       acts.appendChild(btn('타이틀로', () => {

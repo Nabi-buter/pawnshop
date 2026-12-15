@@ -29,6 +29,8 @@ export function newGame(): GameState {
     titheMissed: 0,
     catPetted: 0,
     pending: [],
+    market: { hot: '', cold: '' },
+    sets: [],
   };
 }
 
@@ -125,9 +127,10 @@ export function hasPassive(s: GameState, id: string) {
 export function nightEnd(s: GameState) {
   return 300 + lv(s, 'spring') * 30 + (hasPassive(s, 'hourglass') ? 20 : 0);
 }
-export function toolMinutes(s: GameState, base: number) {
+export function toolMinutes(s: GameState, base: number, tool?: string) {
+  if (tool === 'loupe' && hasPassive(s, 'mirror')) return 0;
   const p = lv(s, 'polish');
-  return Math.max(5, base - p * 4);
+  return Math.max(4, base - p * 4 - (hasPassive(s, 'dream') ? 3 : 0));
 }
 export function lensRadius(s: GameState) {
   return 4.5 + lv(s, 'polish') * 1.2;

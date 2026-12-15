@@ -173,7 +173,7 @@ export class Appraisal {
         `${def.name}`,
         () => this.selectTool(id),
         'tool' + (this.tool === id ? ' active' : '') + (done ? ' done' : '') + (!has ? ' locked' : ''),
-        { disabled, sub: !has ? '미보유' : done ? '확인 완료' : id === 'scale' && !isMetal ? '금속 아님' : `${toolMinutes(this.s, def.minutes)}분`, title: def.desc },
+        { disabled, sub: !has ? '미보유' : done ? '확인 완료' : id === 'scale' && !isMetal ? '금속 아님' : (toolMinutes(this.s, def.minutes, id) ? `${toolMinutes(this.s, def.minutes, id)}분` : '시간 없음'), title: def.desc },
       );
       const ic = icon(def.icon, 2);
       ic.className = 'ticon';
@@ -234,7 +234,8 @@ export class Appraisal {
     const first = !this.it.toolsDone.includes(id) && !this.s.flags[`used_${this.it.uid}_${id}`];
     if (first) {
       this.s.flags[`used_${this.it.uid}_${id}`] = 1;
-      this.hooks.onTime(toolMinutes(this.s, def.minutes));
+      const m = toolMinutes(this.s, def.minutes, id);
+      if (m > 0) this.hooks.onTime(m);
     }
     this.tool = id;
     audio.play('open');

@@ -16,7 +16,7 @@ export interface Outcome {
   rewards?: Reward[];
   ending?: 'dawn';
 }
-export type Reward = { kind: 'hand'; id: 'hour' | 'minute' | 'second' } | { kind: 'item'; item: ItemInstance } | { kind: 'coins'; amount: number } | { kind: 'rep'; amount: number };
+export type Reward = { kind: 'hand'; id: 'hour' | 'minute' | 'second' } | { kind: 'letter'; id: string } | { kind: 'item'; item: ItemInstance } | { kind: 'coins'; amount: number } | { kind: 'rep'; amount: number };
 
 export interface Choice {
   label: string;
@@ -33,7 +33,7 @@ export interface Beat {
   make: (s: GameState, rng: RNG) => Customer;
   intro: (s: GameState) => string[];
   choices?: (s: GameState) => Choice[];
-  extra?: (s: GameState) => Choice[];
+  extra?: (s: GameState, c: Customer) => Choice[];
   onDeal?: (s: GameState, price: number) => string[];
   onDecline?: (s: GameState) => string[];
   tutorial?: boolean;
@@ -110,7 +110,7 @@ export const BEATS: Beat[] = [
       return base(s, { name: '핍', title: '골목의 꼬마', intent: 'sell', personality: 'desperate', item: it, ask: 45, floor: 20, patience: 3, maxPatience: 3, look: NAMED_LOOKS.pip, named: 'pip' });
     },
     intro: () => ['저, 저기요! 이거 사 주세요. 싸게 드릴게요!', '어디서 났냐고요? 그, 그건... 주웠어요. 진짜로요.', '배고파서 그래요. 45냥이면 돼요...'],
-    extra: (s) => [
+    extra: (s, _c) => [
       {
         label: '돈만 쥐여 보낸다 (-15냥)',
         sub: '물건은 받지 않는다',
@@ -350,6 +350,113 @@ export const BEATS: Beat[] = [
     intro: () => ['...오스릭. 내 이름은 오스릭이오.', '기억이 돌아왔소. 우리 기사단은 새벽을 찾아 떠났고, 나는 일세에게서 이것을 맡았소.', '"기억이 돌아오는 날 돌려주라" 하더군. 이제야 그 뜻을 알겠소.'],
     choices: () => [
       { label: '받는다', run: () => ({ lines: ['고맙소, 주인장. 언젠가 새벽에 다시 만납시다.'], expr: 'happy', leave: true, rewards: [{ kind: 'hand', id: 'hour' }] }) },
+    ],
+  },
+  // ── The forger arc: Barto the rat
+  {
+    id: 'forger1',
+    when: (s) => s.night >= 5,
+    make: (s, rng) => {
+      const it = makeItem('tiara', rng, { force: ['forgery'], cond: 4, night: s.night });
+      if (!it.traits.includes('forgery')) it.traits.push('forgery');
+      it.traits = it.traits.filter((t) => t !== 'pure' && t !== 'provenance' && t !== 'maker');
+      return base(s, { name: '바르토', title: '반지르르한 쥐 신사', intent: 'sell', personality: 'liar', item: it, ask: 300, floor: 170, patience: 4, maxPatience: 4, look: NAMED_LOOKS.barto, named: 'barto' });
+    },
+    intro: () => [
+      '안녕하신가, 새 주인장! 바르토라 하오. 보석과 예술을 사랑하는 쥐지.',
+      '오늘은 특별한 물건을 가져왔소. 몰락한 왕녀가 대관식에 썼다는 티아라!',
+      '진품 감정서? 그런 건 필요 없소. 이 광채가 증명이니까. 300냥. 싼 거요.',
+    ],
+    extra: (s, c) => {
+      const caught = !!c.item?.revealed.includes('forgery');
+      return [
+        {
+          label: '위조품이라고 지적한다',
+          sub: caught ? '확대경이 찾아낸 증거를 들이민다' : '확실한 증거가 필요하다',
+          disabled: !caught,
+          run: (st) => {
+            st.flags.forger_caught = 1;
+            st.rep += 3;
+            return { lines: ['...뭐, 뭐라고? 이 조잡한 땜질 자국이 어쨌다고!', '흥! 눈이 좋은 주인장이군. 기억해 두겠소.', '(바르토는 티아라를 낚아채 꼬리를 감추고 달아났다.)'], expr: 'angry', leave: true, rewards: [{ kind: 'rep', amount: 3 }] };
+          },
+        },
+      ];
+    },
+    onDeal: (s) => {
+      s.flags.forger_fooled = 1;
+      return ['탁월한 안목이시오! 후후후. 다시 들르리다.'];
+    },
+  },
+  {
+    id: 'forger2',
+    when: (s) => s.night >= 9 && !!s.flags.beat_forger1,
+    make: (s) => base(s, { name: '바르토', title: '쫓기는 쥐 신사', intent: 'story', personality: 'desperate', look: { ...NAMED_LOOKS.barto, hat: 'none' }, named: 'barto' }),
+    intro: (s) => [
+      '(문이 벌컥 열리고, 모자를 잃어버린 바르토가 숨을 헐떡이며 들어온다.)',
+      s.flags.forger_caught ? '하필 여기라니... 아니, 오히려 잘됐소. 당신은 진짜와 가짜를 구분하는 사람이니까.' : '주인장! 나요, 바르토. 그때 티아라... 아니, 그 얘긴 나중에 합시다.',
+      '야경대가 날 쫓고 있소. 이 꾸러미를 하룻밤만 맡아 주시오. 120냥 드리겠소.',
+      '안에 뭐가 들었냐고? ...깨진 거울 조각이오. 위조범들이 가장 두려워하는 물건이지.',
+    ],
+    choices: () => [
+      {
+        label: '꾸러미를 맡아 준다 (+120냥)',
+        sub: '위험할지도 모른다',
+        run: (st) => {
+          st.flags.forger_hid = 1;
+          st.coins += 120;
+          st.log.earned += 120;
+          return { lines: ['은혜는 잊지 않겠소! 사흘 안에 찾으러 오리다.', '(120냥을 받았다)'], expr: 'happy', leave: true };
+        },
+      },
+      {
+        label: '야경대에 넘긴다',
+        sub: '명성이 오르고 현상금을 받는다',
+        run: (st) => {
+          st.flags.forger_reported = 1;
+          st.rep += 5;
+          st.coins += 150;
+          st.log.earned += 150;
+          st.log.rep += 5;
+          return { lines: ['(호루라기 소리. 야경대원들이 들이닥친다.)', '이, 이 배신자! 아니... 원래 우린 아무 사이도 아니었지.', '(바르토는 끌려갔다. 현상금 150냥 · 명성 +5)'], expr: 'angry', leave: true, rewards: [{ kind: 'rep', amount: 5 }] };
+        },
+      },
+      {
+        label: '관여하지 않는다',
+        run: (st) => {
+          st.flags.forger_refused = 1;
+          return { lines: ['...그렇겠지. 누가 쥐를 돕겠소.', '(바르토는 빗속으로 사라졌다.)'], expr: 'sad', leave: true };
+        },
+      },
+    ],
+  },
+  {
+    id: 'forger3',
+    first: true,
+    when: (s) => s.night >= 11 && !!s.flags.beat_forger2 && !s.flags.forger_refused,
+    make: (s) =>
+      s.flags.forger_reported
+        ? base(s, { name: '그레타', title: '야경대 대장', intent: 'story', look: { species: 'human', skin: 'skin', cloak: 'blue', trim: 'silver', hat: 'cap', hair: 'fox', eyes: 'dot', eyeColor: 'green', extra: ['scarf', 'lantern'], height: 3, width: 2 } })
+        : base(s, { name: '바르토', title: '돌아온 쥐 신사', intent: 'story', look: NAMED_LOOKS.barto, named: 'barto' }),
+    intro: (s) =>
+      s.flags.forger_reported
+        ? ['야경대장 그레타요. 바르토 일당의 소굴을 털었소. 위조품이 산더미더군.', '그 녀석들이 숨겨 둔 게 하나 있었는데... 이 거울 조각, 위조범들의 장부를 비추니 글자가 전부 뒤집혀 보이더군.', '우리보다 당신이 더 잘 쓸 것 같소. 이 거리의 감정사니까.']
+        : ['약속대로 왔소, 주인장. 꾸러미는 무사하오?', '...고맙소. 위조범 노릇은 이제 그만두기로 했소. 이 조각 앞에선 거짓말이 안 되더군.', '이건 당신이 가지시오. 거짓을 비추지 못하는 거울의 조각이오. 그리고... 이건 일세 할멈이 내게 맡긴 편지요.'],
+    choices: (s) => [
+      {
+        label: '받는다',
+        run: (st, rng) => {
+          const it = makeItem('mirror_shard', rng, { force: ['enchanted'], cond: 4, night: st.night });
+          it.traits = it.traits.filter((t) => t !== 'cursed');
+          it.origin = st.flags.forger_reported ? '야경대의 선물' : '바르토의 선물';
+          st.flags.forger_done = 1;
+          const rw: Reward[] = [{ kind: 'item', item: it }, { kind: 'letter', id: 'l7' }];
+          if (st.flags.forger_reported) {
+            st.rep += 3;
+            rw.push({ kind: 'rep', amount: 3 });
+          }
+          return { lines: st.flags.forger_reported ? ['좋은 밤 되시오. 장물은 신고하는 거, 잊지 말고.'] : ['바르토, 오늘부로 정직한 쥐가 되겠소. ...아마도.'], expr: 'happy', leave: true, rewards: rw };
+        },
+      },
     ],
   },
   // ── Finale: all hands collected

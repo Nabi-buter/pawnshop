@@ -1,6 +1,6 @@
 import { RNG } from '../engine/rng';
 import { NIGHT_MODS } from '../data/world';
-import { ITEM_MAP, ITEMS } from '../data/items';
+import { ITEM_MAP, ITEMS, CAT_NAMES } from '../data/items';
 import { TRAITS } from '../data/traits';
 import { LETTERS } from '../data/world';
 import type { Commission, Customer, GameState, ItemInstance, Pawn } from './types';
@@ -26,6 +26,12 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
   if (s.night <= 2) s.nightMod = s.night === 2 ? 'rain' : 'calm';
   else s.nightMod = rng.weighted(NIGHT_MODS.filter((m) => m.minNight <= s.night).map((m) => [m.id, m.weight] as const));
   const m = mod(s);
+  // market rumour (from night 3)
+  s.market = { hot: '', cold: '' };
+  if (s.night >= 3) {
+    const cats = rng.shuffle(Object.keys(CAT_NAMES));
+    s.market = { hot: cats[0], cold: cats[1] };
+  }
 
   // story beats
   const beats = beatsForNight(s);
@@ -148,6 +154,33 @@ export function acquire(s: GameState, it: ItemInstance, price: number) {
   it.nightAcquired = s.night;
   s.inventory.push(it);
   codexRecord(s, it);
+  s.codex[it.def].count++;
+}
+
+// ── restoration bench ─────────────────────────────────────
+export function restoreCap(s: GameState) {
+  return lv(s, 'bench') >= 2 ? 5 : lv(s, 'bench') >= 1 ? 4 : 0;
+}
+export function restoreCost(it: ItemInstance) {
+  return Math.max(10, Math.round((ITEM_MAP[it.def].base * 0.12 + 6) / 5) * 5);
+}
+export function canRestore(s: GameState, it: ItemInstance) {
+  return !it.restored && it.condition < restoreCap(s) && !ITEM_MAP[it.def].storyOnly;
+}
+export function restore(s: GameState, it: ItemInstance): string {
+  const cost = restoreCost(it);
+  s.coins -= cost;
+  s.log.spent += cost;
+  it.restored = true;
+  const before = it.condition;
+  it.condition = Math.min(restoreCap(s), it.condition + (it.condition <= 2 ? 2 : 1));
+  // a hidden crack is mended along the way
+  if (it.traits.includes('crack')) {
+    it.traits = it.traits.filter((t) => t !== 'crack');
+    it.revealed = it.revealed.filter((t) => t !== 'crack');
+    return `금 간 곳까지 감쪽같이 메웠다. 상태 ${before} → ${it.condition}`;
+  }
+  return `먼지를 털고 광을 냈다. 상태 ${before} → ${it.condition}`;
 }
 
 /** Rep effect of buying from a seller at a price */
@@ -185,6 +218,7 @@ export function pawnFrom(s: GameState, c: Customer, loan: number, rng: RNG): str
   s.stats.deals++;
   it.paid = loan;
   codexRecord(s, it);
+  s.codex[it.def].count++;
   const p: Pawn = {
     id: 'p' + it.uid,
     item: it,
@@ -251,12 +285,14 @@ export function reportStolen(s: GameState): string[] {
   return ['야경대에 신고했다. 손님은 혼비백산 달아났다.', '포상금 +25냥 · 명성 +3'];
 }
 
+const STORY_LETTERS = ['l7'];
 export function openPayload(s: GameState, it: ItemInstance, rng: RNG): { title: string; text: string; letter?: string } | null {
   if (!it.payload || it.payloadTaken) return null;
   it.payloadTaken = true;
   const p = it.payload;
   if (p.kind === 'letter') {
-    const next = LETTERS.find((l) => !s.letters.includes(l.id) && (!p.id || l.id === p.id)) ?? LETTERS.find((l) => !s.letters.includes(l.id));
+    const free = LETTERS.filter((l) => !STORY_LETTERS.includes(l.id) && !s.letters.includes(l.id));
+    const next = free.find((l) => !p.id || l.id === p.id) ?? free[0];
     if (next) {
       s.letters.push(next.id);
       return { title: '숨겨진 편지', text: `접힌 편지가 들어 있다. 낯익은 필체... 「${next.title}」`, letter: next.id };

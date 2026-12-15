@@ -18,6 +18,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'sign', group: '가게', name: '등불 간판', desc: ['멀리서도 보이는 간판. 희귀한 물건을 든 손님이 늘어난다.', '푸른 불꽃 간판. 더 귀한 손님이 찾아온다.', '달빛 간판. 전설이 문을 두드린다.'], cost: [240, 650, 1500], rep: [5, 18, 35] },
   { id: 'vitrine', group: '가게', name: '개인 수집장', desc: ['마음에 드는 물건 1점을 진열해 효과를 얻는다.', '진열 칸 +1', '진열 칸 +1'], cost: [200, 550, 1200], rep: [3, 15, 30] },
   { id: 'vault', group: '가게', name: '전당 금고', desc: ['맡아둘 수 있는 전당물 +2', '맡아둘 수 있는 전당물 +2'], cost: [180, 480], rep: [4, 16] },
+  { id: 'bench', group: '가게', name: '복원 작업대', desc: ['낡은 물건을 손질해 상태를 끌어올린다. (물건당 1회, 최대 「양호」)', '장인의 공구. 최상의 상태까지 복원할 수 있다.'], cost: [220, 640], rep: [6, 20] },
   { id: 'teapot', group: '편의', name: '구리 찻주전자', desc: ['손님에게 차를 대접해 인내심을 1 회복시킨다. (손님당 1회)'], cost: [120], rep: [0] },
   { id: 'cat', group: '편의', name: '고양이 방석', desc: ['검은 고양이 "잉크"가 눌러앉는다. 저주받은 물건에 털을 곤두세우고, 가끔 선물을 물어 온다.'], cost: [90], rep: [0] },
   { id: 'spring', group: '편의', name: '시계 태엽', desc: ['밤이 30분 길어진다.', '밤이 30분 더 길어진다.'], cost: [300, 800], rep: [6, 22] },
@@ -47,6 +48,8 @@ export const NIGHT_MODS: NightMod[] = [
   { id: 'bloodmoon', name: '핏빛 달', desc: '붉은 달이 떴다. 저주받은 물건이 쏟아지고, 그걸 찾는 손님도 온다.', weight: 2, minNight: 6, traitBoost: { cursed: 2.5, haunted: 1.5 }, tint: '#5a2c40' },
   { id: 'fog', name: '짙은 안개', desc: '손님은 적지만, 안개를 헤치고 온 이들은 귀한 것을 들고 온다.', weight: 2, minNight: 4, customers: -2, rarityBoost: 1.6, tint: '#4a4e58' },
   { id: 'masquerade', name: '가면 축제', desc: '모두가 가면을 썼다. 손님의 속내를 읽기 어렵고, 거짓말쟁이가 늘어난다.', weight: 2, minNight: 5, hidePersonality: true, traitBoost: { forgery: 1.8 }, tint: '#523a5e' },
+  { id: 'fair', name: '자정의 장날', desc: '골목에 노점이 섰다. 손님이 북적이고, 사려는 이들의 지갑이 두툼하다.', weight: 2, minNight: 5, customers: 2, tint: '#544060' },
+  { id: 'aurora', name: '극광', desc: '하늘에 푸른 커튼이 드리웠다. 혼령이 깃든 물건과 귀한 물건이 떠밀려 온다.', weight: 1, minNight: 8, traitBoost: { haunted: 2, enchanted: 1.4 }, rarityBoost: 1.4, tint: '#2e5262' },
   { id: 'starfall', name: '별똥별 비', desc: '하늘에서 별이 떨어진다. 사람들이 좋은 기분으로 지갑을 연다.', weight: 2, minNight: 4, rarityBoost: 1.25, tint: '#3e4a70' },
 ];
 
@@ -74,6 +77,14 @@ export const LETTERS: { id: string; title: string; body: string }[] = [
   {
     id: 'l6', title: '일세의 편지 · 여섯',
     body: '시계가 다시 움직이면, 나를 찾지 마라.\n\n...아니다. 거짓말은 하지 않기로 했지.\n\n한 번만 와 주렴. 새벽이 오는 걸 같이 보고 싶구나. 오십 년 동안 한 번도 못 봤거든.\n\n— 너의 일세',
+  },
+  {
+    id: 'l7', title: '일세의 편지 · 일곱',
+    body: '바르토에게 이 편지를 맡겼다. 그 쥐가 이걸 네게 건넸다면, 그는 결국 정직해졌다는 뜻이겠지.\n\n거짓을 비추지 못하는 거울은 내가 깨뜨렸다. 위조범들 때문이 아니라, 나 자신이 그 앞에 설 수가 없었거든.\n\n물건의 진짜 값을 알아보는 눈은, 결국 자기 자신을 똑바로 보는 데서 시작한단다.',
+  },
+  {
+    id: 'l8', title: '일세의 편지 · 여덟',
+    body: '칼릭스의 상자 이야기를 해 주마.\n\n그 여우는 상자 안에 뭐가 들었는지 정말 모른다. 상자를 채우는 건 이 도시의 밤이야. 버려진 것, 잊힌 것, 아직 주인을 찾지 못한 것.\n\n그러니 빈 상자가 나와도 칼릭스를 탓하지 마라. 밤에도 기분이 있는 법이니까.',
   },
 ];
 

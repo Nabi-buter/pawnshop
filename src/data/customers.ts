@@ -78,6 +78,18 @@ export const ARCHETYPES: Archetype[] = [
     names: ['후트 교수', '부보', '아테나', '밤톨'], personalities: [['shrewd', 3], ['gentle', 2], ['chatty', 2]], minRep: 20, weight: 2,
   },
   {
+    id: 'mushroom', species: 'mushroom', title: ['숲의 포자 상인', '버섯족 순례자', '이끼 마을 촌장'],
+    skins: ['bone', 'paper', 'pale'], cloaks: ['green', 'darkwood', 'teal', 'wood'], trims: ['paper', 'bone', 'gold'], hats: ['none'], hairs: ['red', 'fire', 'amethyst', 'teal', 'wood'],
+    eyes: ['dot', 'sleepy', 'closed'], eyeColors: ['wood', 'green'], extras: ['scarf', 'lantern', 'freckles'],
+    names: ['포롱', '이끼할미', '스포라', '말랑', '갓돌이', '모렐'], personalities: [['naive', 3], ['gentle', 3], ['chatty', 2], ['desperate', 1]], minRep: 3, weight: 3,
+  },
+  {
+    id: 'rat', species: 'rat', title: ['하수도 고물상', '쥐 길드 회계사', '부두의 밀수꾼'],
+    skins: ['fur', 'iron', 'bone', 'wood'], cloaks: ['darkwood', 'black', 'red', 'wood'], trims: ['gold', 'paper', 'red'], hats: ['none', 'cap', 'top'], hairs: [''],
+    eyes: ['dot'], eyeColors: ['ruby'], extras: ['monocle', 'earring', 'scarf', 'patch'],
+    names: ['찍찍이 모스', '그레이브', '틴틴', '레미', '스크래치', '도르트'], personalities: [['shrewd', 3], ['liar', 2], ['greedy', 2], ['impatient', 2]], minRep: 6, weight: 3,
+  },
+  {
     id: 'noble', species: 'human', title: ['몰락한 귀족', '가면 쓴 백작', '야회의 손님'],
     skins: ['skin', 'pale'], cloaks: ['red', 'plum', 'black', 'blue'], trims: ['gold', 'white', 'silver'], hats: ['none', 'top', 'veil', 'bow'], hairs: ['gold', 'black', 'darkwood', 'plum'],
     eyes: ['sleepy', 'dot', 'mono'], eyeColors: ['blue', 'ruby', 'amethyst'], extras: ['collar', 'monocle', 'earring', 'mask'],
@@ -86,6 +98,7 @@ export const ARCHETYPES: Archetype[] = [
 ];
 
 export const NAMED_LOOKS: Record<string, Look> = {
+  barto: { species: 'rat', skin: 'fur', cloak: 'plum', trim: 'gold', hat: 'top', hair: '', eyes: 'dot', eyeColor: 'ruby', extra: ['monocle', 'collar'], height: -2, width: -1 },
   mor: { species: 'lantern', skin: 'iron', cloak: 'black', trim: 'fire', hat: 'none', hair: '', eyes: 'dot', eyeColor: 'fire', extra: ['collar'], height: 4, width: 3 },
   elen: { species: 'human', skin: 'skin', cloak: 'black', trim: 'shadow', hat: 'veil', hair: 'wood', eyes: 'sleepy', eyeColor: 'blue', extra: ['earring'], height: 0, width: -2 },
   pip: { species: 'human', skin: 'skin', cloak: 'wood', trim: 'green', hat: 'cap', hair: 'fox', eyes: 'wide', eyeColor: 'green', extra: ['freckles', 'scarf'], height: -8, width: -4 },

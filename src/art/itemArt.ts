@@ -394,6 +394,145 @@ const ART: Record<string, Draw> = {
     s.gem(9, 9, 1.5, R.moon);
     s.gem(23, 9, 1.5, R.moon);
   },
+  raven_quill(s) {
+    // vane
+    s.poly([[25, 2], [29, 4], [22, 17], [14, 25], [12, 24], [17, 14]], R.black[2]);
+    s.polyShade([[25, 2], [29, 4], [22, 17], [14, 25], [12, 24], [17, 14]], R.black, 1, 4);
+    for (let i = 0; i < 6; i++) s.line(24 - i * 2, 5 + i * 3, 27 - i * 2, 4 + i * 3, R.plum[2]);
+    s.line(27, 3, 13, 25, R.bone[3]);
+    // nib
+    s.line(13, 25, 8, 30, R.iron[3]);
+    s.line(12, 25, 7, 30, R.iron[2]);
+    s.set(7, 31, INK);
+    s.set(9, 27, R.sapphire[2]);
+  },
+  glass_eye(s, g) {
+    s.ellipse(16, 17, 11, 11, R.white, { lo: 2, hi: 4 });
+    s.fellipse(17, 16, 6, 6, g[2]);
+    s.ring(17, 16, 6, 1, g);
+    for (let a = 0; a < 10; a++) {
+      const ang = (a / 10) * Math.PI * 2;
+      s.line(17 + Math.cos(ang) * 2.5, 16 + Math.sin(ang) * 2.5, 17 + Math.cos(ang) * 5, 16 + Math.sin(ang) * 5, g[3]);
+    }
+    s.fellipse(17, 16, 2.4, 2.4, INK);
+    s.set(15, 14, R.white[4]);
+    s.set(16, 14, R.white[4]);
+    s.set(15, 15, R.white[4]);
+    // tiny veins
+    s.line(6, 19, 9, 18, R.red[2]);
+    s.line(25, 22, 23, 20, R.red[2]);
+  },
+  thimble(s) {
+    s.ellipse(16, 27, 9, 2.5, R.silver, { lo: 1, hi: 3 });
+    s.cyl(8, 12, 16, 15, R.silver, 1, 4);
+    s.ellipse(16, 12, 8, 6, R.silver, { lo: 2, hi: 4 });
+    for (let y = 9; y < 25; y += 3) for (let x = 10 + ((y / 3) % 2) * 1.5; x < 23; x += 3) s.set(x, y, R.silver[1]);
+    s.rect(8, 24, 16, 1, R.gold[3]);
+    s.rect(8, 25, 16, 1, R.gold[2]);
+  },
+  mushroom_jar(s) {
+    // jar body
+    s.cyl(6, 9, 20, 20, R.moon, 1, 3);
+    s.rect(7, 10, 18, 18, R.ink[1]);
+    // mushrooms glowing
+    const shroom = (x: number, y: number, r: number, c: number[]) => {
+      s.rect(x, y, 1, 28 - y, R.bone[3]);
+      s.ellipse(x, y, r, r * 0.6, c, { lo: 2, hi: 4 });
+      s.set(x - 1, y - 1, R.white[4]);
+    };
+    shroom(11, 19, 3.5, R.teal);
+    shroom(19, 15, 4.5, R.teal);
+    shroom(15, 23, 2.5, R.green);
+    s.set(9, 13, R.teal[4]);
+    s.set(22, 11, R.teal[4]);
+    s.set(13, 11, R.green[4]);
+    // glass shine & cork
+    s.rect(8, 12, 1, 12, R.moon[4]);
+    s.box(9, 4, 14, 5, R.wood, 2);
+    s.rect(6, 9, 20, 1, R.moon[3]);
+  },
+  ship_bottle(s) {
+    s.ellipse(15, 18, 13, 9, R.moon, { lo: 1, hi: 3 });
+    s.fellipse(15, 18, 11.5, 7.5, R.ink[2]);
+    s.fellipse(15, 22, 11, 3.2, R.sapphire[2]);
+    s.line(5, 21, 25, 21, R.sapphire[3]);
+    // hull
+    s.poly([[8, 19], [22, 19], [20, 23], [10, 23]], R.wood[2]);
+    s.line(8, 19, 22, 19, R.wood[4]);
+    // masts & sails
+    s.rect(14, 10, 1, 9, R.darkwood[3]);
+    s.rect(18, 12, 1, 7, R.darkwood[3]);
+    s.poly([[10, 11], [14, 11], [14, 17], [10, 17]], R.paper[3]);
+    s.poly([[15, 12], [18, 12], [18, 17], [15, 17]], R.paper[4]);
+    s.set(14, 9, R.red[3]);
+    // neck & cork
+    s.hcyl(27, 15, 3, 6, R.moon, 1, 3);
+    s.box(29, 15, 3, 6, R.wood, 2);
+    s.line(6, 13, 10, 11, R.white[4]);
+  },
+  gauntlet(s) {
+    // cuff
+    s.cyl(9, 20, 14, 10, R.iron, 1, 4);
+    s.rect(9, 22, 14, 1, R.gold[3]);
+    // back of hand
+    s.box(10, 10, 12, 10, R.iron, 2);
+    s.polyShade([[10, 10], [22, 10], [22, 20], [10, 20]], R.iron, 1, 4);
+    // fingers
+    for (let i = 0; i < 4; i++) {
+      const x = 10 + i * 3;
+      s.box(x, 3 + (i === 0 || i === 3 ? 2 : 0), 3, 7 - (i === 0 || i === 3 ? 2 : 0), R.iron, 3);
+      s.rect(x, 6, 3, 1, R.iron[1]);
+    }
+    // thumb
+    s.thick(9, 16, 5, 11, R.iron[3], 3);
+    s.set(5, 10, R.iron[4]);
+    // crest
+    s.fellipse(16, 15, 2.5, 2.5, R.gold[3]);
+    s.set(15, 14, R.gold[4]);
+  },
+  silver_lyre(s) {
+    // arms
+    s.thick(8, 27, 6, 6, R.silver[3], 2);
+    s.thick(24, 27, 26, 6, R.silver[3], 2);
+    s.ring(5, 5, 2.5, 1.5, R.silver);
+    s.ring(27, 5, 2.5, 1.5, R.silver);
+    // yoke
+    s.hcyl(5, 6, 23, 3, R.silver, 1, 4);
+    // sound box
+    s.ellipse(16, 26, 10, 4.5, R.gold, { lo: 1, hi: 4 });
+    s.fellipse(16, 26, 2, 1.5, R.ink[1]);
+    // strings
+    for (let i = 0; i < 5; i++) s.line(11 + i * 2.5, 9, 11 + i * 2.5, 24, R.moon[4]);
+    s.gem(16, 7, 1.6, R.moon);
+  },
+  mirror_shard(s) {
+    s.poly([[13, 1], [24, 7], [27, 19], [17, 31], [7, 24], [5, 11]], R.silver[2]);
+    s.polyShade([[13, 1], [24, 7], [27, 19], [17, 31], [7, 24], [5, 11]], R.moon, 1, 4);
+    s.line(13, 1, 17, 31, R.silver[4]);
+    s.line(5, 11, 27, 19, R.moon[2]);
+    // reflected eye
+    s.fellipse(18, 13, 3, 1.6, R.white[4]);
+    s.fellipse(18, 13, 1.2, 1.2, R.plum[2]);
+    s.set(9, 9, R.white[4]);
+    s.set(10, 8, R.white[4]);
+  },
+  dream_jar(s) {
+    s.ellipse(16, 18, 12, 12, R.amethyst, { lo: 1, hi: 3 });
+    s.fellipse(16, 18, 10.5, 10.5, R.plum[1]);
+    // nebula inside
+    s.fellipse(13, 20, 5, 3, R.amethyst[2]);
+    s.fellipse(19, 16, 4, 3, R.blue[2]);
+    s.fellipse(16, 22, 3, 2, R.rose[2]);
+    for (const [x, y] of [[11, 14], [20, 21], [14, 17], [22, 14], [10, 22], [17, 25]]) s.set(x, y, R.white[4]);
+    s.set(18, 19, R.gold[4]);
+    s.set(19, 19, R.gold[3]);
+    // neck & ribbon
+    s.box(12, 3, 8, 4, R.moon, 2);
+    s.box(11, 1, 10, 3, R.gold, 2);
+    s.line(19, 7, 24, 10, R.rose[3]);
+    s.line(19, 8, 23, 12, R.rose[2]);
+    s.line(8, 12, 10, 10, R.white[4]);
+  },
   clock_hand_hour(s) {
     s.poly([[16, 3], [21, 12], [17, 13], [17, 29], [15, 29], [15, 13], [11, 12]], R.black[3]);
     s.line(16, 4, 16, 28, R.black[4]);
@@ -427,7 +566,7 @@ const ART: Record<string, Draw> = {
   },
 };
 
-const GEMS: Record<string, RampName> = { ruby: 'ruby', sapphire: 'sapphire', emerald: 'emerald', amethyst: 'amethyst', moon: 'moon' };
+const GEMS: Record<string, RampName> = { ruby: 'ruby', sapphire: 'sapphire', emerald: 'emerald', amethyst: 'amethyst', moon: 'moon', fire: 'fire' };
 
 const cache = new Map<string, Sprite>();
 

@@ -54,6 +54,8 @@ export interface ItemInstance {
   nightAcquired?: number;
   origin?: string; // customer name
   stolenFrom?: string;
+  /** restored once at the workbench */
+  restored?: boolean;
 }
 
 export type Payload =
@@ -66,7 +68,7 @@ export type CustomerIntent = 'sell' | 'pawn' | 'buy' | 'redeem' | 'story' | 'tit
 export type Personality = 'naive' | 'shrewd' | 'desperate' | 'liar' | 'chatty' | 'impatient' | 'gentle' | 'greedy';
 
 export interface Look {
-  species: 'human' | 'fox' | 'moth' | 'skeleton' | 'crow' | 'ghost' | 'cat' | 'lantern' | 'knight' | 'frog' | 'owl';
+  species: 'human' | 'fox' | 'moth' | 'skeleton' | 'crow' | 'ghost' | 'cat' | 'lantern' | 'knight' | 'frog' | 'owl' | 'mushroom' | 'rat';
   skin: string; // ramp name
   cloak: string;
   trim: string;
@@ -167,6 +169,10 @@ export interface GameState {
   titheMissed: number;
   catPetted: number;
   pending: PendingEvent[];
+  /** tonight's market rumour: categories in and out of fashion */
+  market: { hot: string; cold: string };
+  /** completed codex collections */
+  sets: string[];
   ended?: string;
 }
 
