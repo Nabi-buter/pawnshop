@@ -111,6 +111,19 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
     s.coins += amt;
     cards.push({ title: '마룻바닥 아래', tone: 'good', text: `삐걱대는 마룻장 아래에서 일세가 숨겨 둔 동전 꾸러미를 찾았다. +${amt}냥` });
   }
+  // safety net: an empty till and empty shelves would leave nothing to do but wait for ruin
+  const stock = s.inventory.filter((i) => !ITEM_MAP[i.def].storyOnly).length;
+  if (s.coins < 30 && stock === 0 && (s.flags.rainyDay ?? 0) < 3) {
+    s.flags.rainyDay = (s.flags.rainyDay ?? 0) + 1;
+    const amt = 80 + s.night * 4;
+    s.coins += amt;
+    const notes = [
+      `계산대 밑 서랍 깊숙한 곳에서 기름종이에 싼 동전 꾸러미가 나왔다. 일세의 글씨로 「궂은 날에」라고 적혀 있다. +${amt}냥`,
+      `대시계 추 상자 안에 동전 주머니가 매달려 있었다. 「한 번쯤은 이런 날도 있지」. +${amt}냥`,
+      `잉크가 찬장 위에서 주머니 하나를 떨어뜨렸다. 마지막 비상금인 것 같다. +${amt}냥`,
+    ];
+    cards.push({ title: '궂은 날의 꾸러미', tone: 'good', text: notes[s.flags.rainyDay - 1] });
+  }
   // a regular sends word ahead: something good is coming tonight
   const fond = (s.regulars ?? []).filter((r) => r.fond >= 2 && r.lastNight <= s.night - 2);
   if (fond.length && s.night >= 4 && rng.chance(0.3)) {
