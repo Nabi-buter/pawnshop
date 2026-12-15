@@ -142,6 +142,8 @@ b { font-weight: 400; color: var(--gold); }
 .btn.ghost:hover:not(:disabled) { border-image: none; background: rgba(46, 34, 25, 0.6); color: var(--text); }
 .btn.ghost:hover:not(:disabled) .bl::before { background: var(--gold); }
 .btn.ghost:active:not(:disabled) { border-image: none; }
+.btn.stack { flex-direction: column; align-items: flex-start; gap: 0; }
+.btn.stack .sub { white-space: normal; }
 .btn.sm { padding: 0 6px 2px; }
 .btn.sm:active:not(:disabled) { padding: 2px 6px 0; }
 .btn.big { font-family: 'Galmuri11'; font-size: var(--f-big); line-height: 32px; padding: 4px 24px 6px; min-width: 340px; flex-direction: column; align-items: center; gap: 0; }

@@ -8,7 +8,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html
 }
 
 export function btn(label: string, onClick: () => void, cls = 'btn', opts: { disabled?: boolean; sub?: string; title?: string } = {}): HTMLButtonElement {
-  const b = el('button', cls);
+  // a long note goes under the label; a short one (a price) sits at the right edge
+  const b = el('button', cls + (opts.sub && [...opts.sub].length > 9 ? ' stack' : ''));
   b.innerHTML = `<span class="bl">${label}</span>${opts.sub ? `<span class="sub">${opts.sub}</span>` : ''}`;
   if (opts.disabled) b.disabled = true;
   if (opts.title) b.title = opts.title;

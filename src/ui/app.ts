@@ -597,7 +597,8 @@ export class App {
     };
     if (c.intent === 'tithe' || c.intent === 'story') {
       const choices = beat?.choices?.(this.s) ?? [];
-      for (const ch of choices) list.push(btn(ch.label, () => this.runChoice(ch), 'btn' + (ch.disabled ? '' : ' primary'), { disabled: ch.disabled, sub: ch.sub }));
+      const lead = choices.find((ch) => !ch.disabled);
+      for (const ch of choices) list.push(btn(ch.label, () => this.runChoice(ch), 'btn' + (ch === lead ? ' primary' : ''), { disabled: ch.disabled, sub: ch.sub }));
       this.actions(c.intent === 'tithe' ? `<span class="dim">금고에는 ${coin(this.s.coins)}냥이 있다.</span>` : '<span class="dim">어떻게 할까.</span>', list);
       return;
     }

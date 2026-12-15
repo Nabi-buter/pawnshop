@@ -113,8 +113,8 @@ export const BEATS: Beat[] = [
     intro: () => ['저, 저기요! 이거 사 주세요. 싸게 드릴게요!', '어디서 났냐고요? 그, 그건... 주웠어요. 진짜로요.', '배고파서 그래요. 45냥이면 돼요...'],
     extra: (s, _c) => [
       {
-        label: '돈만 쥐여 보낸다 (-15냥)',
-        sub: '물건은 받지 않는다',
+        label: '돈만 쥐여 보낸다',
+        sub: '15냥',
         disabled: s.coins < 15,
         run: (st) => {
           st.coins -= 15;
@@ -146,7 +146,7 @@ export const BEATS: Beat[] = [
     choices: (s) => {
       const box = (tier: number, price: number, label: string): Choice => ({
         label: `${label} — ${price}냥`,
-        sub: ['흔한 물건이 대부분. 가끔 의외의 것이.', '좋은 물건이 들었을 확률이 높다.', '희귀품 이상 확정. 단, 위조품일 수도.'][tier],
+        sub: ['허드레가 대부분이다. 가끔 의외의 것이 든다.', '쓸 만한 물건이 들었을 공산이 크다.', '귀한 물건 이상이 확실하다. 다만 위조품일 수도 있다.'][tier],
         disabled: s.coins < price,
         run: (st, rng) => {
           st.coins -= price;
@@ -200,7 +200,8 @@ export const BEATS: Beat[] = [
         });
       }
       out.push({
-        label: `기름값을 낸다 (${amt.toLocaleString('ko-KR')}냥)`,
+        label: `기름값을 낸다`,
+        sub: `${amt.toLocaleString('ko-KR')}냥`,
         disabled: s.coins < amt,
         run: (st) => {
           st.coins -= amt;
@@ -214,7 +215,7 @@ export const BEATS: Beat[] = [
       if (s.coins < amt) {
         out.push({
           label: '돈이 부족하다...',
-          sub: '물건으로 대신하거나, 등불이 흐려진다',
+          sub: '',
           run: (st) => {
             st.flags['tithe_' + st.night] = 1;
             let need = amt - st.coins;
@@ -373,7 +374,7 @@ export const BEATS: Beat[] = [
       return [
         {
           label: '위조품이라고 지적한다',
-          sub: caught ? '확대경이 찾아낸 증거를 들이민다' : '확실한 증거가 필요하다',
+          sub: caught ? '' : '증거가 없다',
           disabled: !caught,
           run: (st) => {
             st.flags.forger_caught = 1;
@@ -400,8 +401,8 @@ export const BEATS: Beat[] = [
     ],
     choices: () => [
       {
-        label: '꾸러미를 맡아 준다 (+120냥)',
-        sub: '위험할지도 모른다',
+        label: '꾸러미를 맡아 준다',
+        sub: '120냥',
         run: (st) => {
           st.flags.forger_hid = 1;
           st.coins += 120;
@@ -411,7 +412,7 @@ export const BEATS: Beat[] = [
       },
       {
         label: '야경대에 넘긴다',
-        sub: '명성이 오르고 현상금을 받는다',
+        sub: '',
         run: (st) => {
           st.flags.forger_reported = 1;
           st.rep += 5;
