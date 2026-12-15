@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="UTF-8"><title>Art gallery (dev)</title>
+<style>body{background:#1a1020;color:#ddd;font-family:monospace;margin:0;padding:10px}h2{margin:8px 0}.row{display:flex;flex-wrap:wrap;gap:8px}canvas{image-rendering:pixelated;background:#3a2a40}</style></head>
+<body><h2>Customers</h2><div class="row" id="c"></div><h2>Items</h2><div class="row" id="i"></div>
+<script type="module">
+// Dev-only art gallery: `npm run dev` then open /dev/gallery.html
+import { ITEMS } from '../src/data/items.ts';
+import { ARCHETYPES, NAMED_LOOKS } from '../src/data/customers.ts';
+import { itemSprite } from '../src/art/itemArt.ts';
+import { drawCharacter } from '../src/art/charArt.ts';
+import { randomLook } from '../src/game/customers.ts';
+import { scaledCanvas } from '../src/engine/pixel.ts';
+import { RNG } from '../src/engine/rng.ts';
+const rng = new RNG(Number(new URLSearchParams(location.search).get('seed') || 7));
+const c = document.getElementById('c');
+for (const [k, look] of Object.entries(NAMED_LOOKS)) { const cv = scaledCanvas(drawCharacter(look, 'neutral').canvas(), 2); cv.title = k; c.appendChild(cv); }
+for (const a of ARCHETYPES) for (let n = 0; n < 2; n++) { const cv = scaledCanvas(drawCharacter(randomLook(rng, a), n ? 'happy' : 'neutral').canvas(), 2); cv.title = a.id; c.appendChild(cv); }
+const i = document.getElementById('i');
+for (const d of ITEMS) { const cv = scaledCanvas(itemSprite(d.id, 0).canvas(), 3); cv.title = d.id; i.appendChild(cv); }
+</script></body></html>

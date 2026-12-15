@@ -1,0 +1,353 @@
+import { RNG } from '../engine/rng';
+import { NIGHT_MODS } from '../data/world';
+import { ITEM_MAP, ITEMS } from '../data/items';
+import { TRAITS } from '../data/traits';
+import { LETTERS } from '../data/world';
+import type { Commission, Customer, GameState, ItemInstance, Pawn } from './types';
+import { emptyLog, hasPassive, lv, nightEnd, capacity, codexRecord, pawnSlots } from './state';
+import { generateBuyer, generateSeller, makeRequest, mod, custId } from './customers';
+import { beatsForNight, BEAT_MAP } from './story';
+import { certifiedValue, makeItem, trueValue, apparentValue } from './valuation';
+
+export interface NightCard {
+  title: string;
+  text: string;
+  tone: 'good' | 'bad' | 'neutral' | 'story';
+  choices?: { label: string; run: (s: GameState) => string }[];
+}
+
+export function startNight(s: GameState, rng: RNG): NightCard[] {
+  const cards: NightCard[] = [];
+  s.minute = 0;
+  s.log = emptyLog();
+  s.current = null;
+  s.queue = [];
+  // modifier
+  if (s.night <= 2) s.nightMod = s.night === 2 ? 'rain' : 'calm';
+  else s.nightMod = rng.weighted(NIGHT_MODS.filter((m) => m.minNight <= s.night).map((m) => [m.id, m.weight] as const));
+  const m = mod(s);
+
+  // story beats
+  const beats = beatsForNight(s);
+  const first: Customer[] = [];
+  const later: Customer[] = [];
+  for (const b of beats) {
+    const c = b.make(s, rng);
+    c.story = b.id;
+    (b.first ? first : later).push(c);
+  }
+  // pawn redemptions due tonight
+  for (const p of s.pawns.filter((p) => p.dueNight === s.night && p.willReturn)) {
+    later.push({
+      id: custId(), name: p.customerName, title: '약속한 손님', look: p.look, personality: 'gentle', intent: 'redeem', pawnId: p.id,
+      patience: 5, maxPatience: 5, floor: p.repay, ask: p.repay, named: p.named,
+    });
+  }
+  s.queue = [...first, ...rng.shuffle(later)];
+  // tutorial night is short and focused
+  s.flags.randLeft = s.night === 1 ? 4 : Math.max(3, 8 + (m.customers ?? 0) + Math.min(2, Math.floor(s.rep / 25)));
+  s.flags.firstFixed = first.length;
+
+  // ── start-of-night events
+  for (const p of s.pending.filter((e) => e.night < s.night)) {
+    if (p.kind === 'complaint') {
+      cards.push({
+        title: '화가 난 손님', tone: 'bad',
+        text: `${p.name}이(가) 씩씩대며 돌아왔다. "어제 산 ${p.item}, 알고 보니 하자품이었소! ${p.amount}냥 돌려주시오."`,
+        choices: [
+          { label: `환불해 준다 (-${p.amount}냥)`, run: (st) => { const pay = Math.min(st.coins, p.amount); st.coins -= pay; st.log.spent += pay; return '손님은 투덜대며 돈을 받아 갔다. 평판은 지켰다.'; } },
+          { label: '모른 척한다 (명성 -4)', run: (st) => { st.rep = Math.max(0, st.rep - 4); return '"이 가게, 소문 다 낼 거요!" 문이 거칠게 닫혔다.'; } },
+        ],
+      });
+    } else if (p.kind === 'watch') {
+      const fine = Math.min(s.coins, p.amount);
+      s.coins -= fine;
+      s.rep = Math.max(0, s.rep - 2);
+      cards.push({ title: '야경대의 방문', tone: 'bad', text: `야경대원이 찾아왔다. 당신이 판 ${p.item}이(가) 도난품으로 밝혀졌다. 벌금 ${fine}냥을 물었다. (명성 -2)` });
+    }
+  }
+  s.pending = s.pending.filter((e) => e.night >= s.night);
+
+  // Watch inspection: holding stolen goods
+  const stolen = s.inventory.filter((i) => i.traits.includes('stolen'));
+  if (stolen.length && rng.chance(0.22)) {
+    const it = rng.pick(stolen);
+    const fine = Math.round(trueValue(it) * 0.3);
+    s.inventory = s.inventory.filter((x) => x.uid !== it.uid);
+    s.vitrine = s.vitrine.filter((u) => u !== it.uid);
+    const pay = Math.min(s.coins, fine);
+    s.coins -= pay;
+    cards.push({ title: '야경대 불시 점검', tone: 'bad', text: `야경대가 진열장을 뒤졌다. ${ITEM_MAP[it.def].name}은(는) 수배된 도난품이었다. 압수당하고 벌금 ${pay}냥을 냈다.` });
+  }
+  // curses
+  const cursed = s.inventory.filter((i) => i.traits.includes('cursed'));
+  if (cursed.length && !hasPassive(s, 'phoenix') && rng.chance(Math.min(0.6, 0.18 * cursed.length))) {
+    const it = rng.pick(cursed);
+    const known = it.revealed.includes('cursed');
+    const loss = Math.min(s.coins, rng.int(15, 40) + s.night * 3);
+    s.coins -= loss;
+    cards.push({
+      title: '불길한 기운', tone: 'bad',
+      text: `${known ? ITEM_MAP[it.def].name + '의 저주가' : '가게 어딘가에서 서늘한 기운이'} 스멀스멀 번진다. 금고에서 ${loss}냥이 사라졌다.${lv(s, 'cat') ? ' 잉크가 선반 한쪽을 노려보며 하악거린다.' : ''}`,
+    });
+  }
+  // cat gift
+  if (lv(s, 'cat') && rng.chance(0.25) && s.inventory.length < capacity(s)) {
+    const def = rng.pick(ITEMS.filter((d) => d.rarity === 0 && !d.storyOnly));
+    const it = makeItem(def.id, rng, { night: s.night });
+    it.origin = '잉크의 선물';
+    s.inventory.push(it);
+    cards.push({ title: '잉크의 선물', tone: 'good', text: `잉크가 어디선가 ${def.unknown}을(를) 물어 와 발치에 내려놓았다. 자랑스러운 얼굴이다.` });
+  }
+  if (rng.chance(0.08)) {
+    const amt = rng.int(10, 30) + s.night * 2;
+    s.coins += amt;
+    cards.push({ title: '마룻바닥 아래', tone: 'good', text: `삐걱대는 마룻장 아래에서 일세가 숨겨 둔 동전 꾸러미를 찾았다. +${amt}냥` });
+  }
+  return cards;
+}
+
+export function nightOver(s: GameState) {
+  return s.minute >= nightEnd(s);
+}
+
+/** Pull the next customer. Returns null when the night is finished. */
+export function nextCustomer(s: GameState, rng: RNG): Customer | null {
+  if (s.ended) return null;
+  const take = () => {
+    const c = s.queue.shift()!;
+    if (c.story) s.flags['beat_' + c.story] = 1;
+    return c;
+  };
+  if (s.flags.firstFixed > 0 && s.queue.length) {
+    s.flags.firstFixed--;
+    s.minute += 5;
+    return take();
+  }
+  s.minute += rng.int(8, 16);
+  if (nightOver(s)) return null;
+  const randLeft = s.flags.randLeft ?? 0;
+  // scripted visitors (story, returning pawners) show up early so they are never missed
+  if (s.queue.length && (randLeft <= 0 || s.log.served >= 2 || (s.log.served >= 1 && rng.chance(0.6)))) {
+    return take();
+  }
+  if (randLeft <= 0) return null;
+  s.flags.randLeft = randLeft - 1;
+  // pick type
+  const sellable = s.inventory.filter((i) => !ITEM_MAP[i.def].storyOnly && !s.vitrine.includes(i.uid)).length;
+  const buyChance = sellable === 0 ? 0 : Math.min(0.55, 0.25 + sellable * 0.06);
+  if (s.night === 1 && randLeft === 4) return generateSeller(s, rng, 'sell');
+  if (rng.chance(buyChance)) return generateBuyer(s, rng);
+  const pawnOk = s.pawns.length < pawnSlots(s);
+  return generateSeller(s, rng, pawnOk && rng.chance(0.22) ? 'pawn' : 'sell');
+}
+
+// ── deals ────────────────────────────────────────────────
+export function acquire(s: GameState, it: ItemInstance, price: number) {
+  it.paid = price;
+  it.nightAcquired = s.night;
+  s.inventory.push(it);
+  codexRecord(s, it);
+}
+
+/** Rep effect of buying from a seller at a price */
+export function fairnessRep(c: Customer, price: number): number {
+  const tv = trueValue(c.item!);
+  let r = 0;
+  if (price >= tv * 0.85 && (c.personality === 'desperate' || c.personality === 'gentle' || c.personality === 'naive')) r += 2;
+  else if (price >= tv * 0.85) r += 1;
+  if (price < tv * 0.35 && c.personality === 'desperate') r -= 2;
+  if (c.item!.revealed.includes('stolen')) r -= 2;
+  return r;
+}
+
+export function buyFrom(s: GameState, c: Customer, price: number, generous: boolean): string[] {
+  const it = c.item!;
+  s.coins -= price;
+  s.log.spent += price;
+  s.log.bought++;
+  s.stats.deals++;
+  acquire(s, it, price);
+  let rep = fairnessRep(c, price) + (generous ? 1 : 0);
+  if (rep > 0 && hasPassive(s, 'pearl')) rep += 1;
+  s.rep = Math.max(0, s.rep + rep);
+  s.log.rep += rep;
+  const out: string[] = [];
+  if (rep > 0) out.push(`공정한 거래 · 명성 +${rep}`);
+  if (rep < 0) out.push(`명성 ${rep}`);
+  return out;
+}
+
+export function pawnFrom(s: GameState, c: Customer, loan: number, rng: RNG): string[] {
+  const it = c.item!;
+  s.coins -= loan;
+  s.log.spent += loan;
+  s.stats.deals++;
+  it.paid = loan;
+  codexRecord(s, it);
+  const p: Pawn = {
+    id: 'p' + it.uid,
+    item: it,
+    customerName: c.name,
+    named: c.named,
+    look: c.look,
+    loan,
+    repay: Math.round(loan * 1.3),
+    dueNight: s.night + 3,
+    willReturn: c.named === 'elen' ? true : rng.chance(c.personality === 'desperate' ? 0.45 : c.personality === 'liar' ? 0.15 : 0.65),
+  };
+  s.pawns.push(p);
+  const rep = loan >= trueValue(it) * 0.5 ? 1 : 0;
+  s.rep += rep;
+  s.log.rep += rep;
+  return [`전당 계약: ${p.dueNight}번째 밤까지 ${p.repay}냥에 되찾기로 했다.`, ...(rep ? ['명성 +1'] : [])];
+}
+
+export function redeem(s: GameState, c: Customer): { lines: string[]; item?: ItemInstance } {
+  const p = s.pawns.find((x) => x.id === c.pawnId);
+  if (!p) return { lines: ['...어라? 착각했나 보군요.'] };
+  s.pawns = s.pawns.filter((x) => x.id !== p.id);
+  s.coins += p.repay;
+  s.log.earned += p.repay;
+  s.stats.totalEarned += p.repay - p.loan;
+  s.rep += 1;
+  s.log.rep += 1;
+  if (p.named === 'elen') s.flags.elen_redeemed = s.night;
+  return { lines: [`약속대로 ${p.repay}냥을 받고 물건을 돌려주었다. (이자 +${p.repay - p.loan}냥, 명성 +1)`], item: p.item };
+}
+
+export function sellTo(s: GameState, c: Customer, it: ItemInstance, price: number, rng: RNG): string[] {
+  s.inventory = s.inventory.filter((x) => x.uid !== it.uid);
+  s.vitrine = s.vitrine.filter((u) => u !== it.uid);
+  s.coins += price;
+  s.log.earned += price;
+  s.log.sold++;
+  s.stats.deals++;
+  s.stats.totalEarned += Math.max(0, price - it.paid);
+  const e = s.codex[it.def];
+  if (e) e.best = Math.max(e.best, price);
+  const out: string[] = [];
+  const profit = price - it.paid;
+  out.push(profit >= 0 ? `이익 +${profit}냥` : `손해 ${profit}냥`);
+  // hidden flaws come back to bite
+  const hiddenBad = it.traits.filter((t) => TRAITS[t].mult < 1 && !it.revealed.includes(t) && t !== 'cursed');
+  if (hiddenBad.length && rng.chance(0.55)) {
+    s.pending.push({ kind: 'complaint', name: c.name, item: ITEM_MAP[it.def].name, amount: Math.round(price * 0.5), night: s.night });
+  }
+  if (it.traits.includes('stolen')) {
+    if (it.revealed.includes('stolen')) {
+      s.rep = Math.max(0, s.rep - 3);
+      out.push('장물을 알고도 팔았다 · 명성 -3');
+    }
+    if (rng.chance(0.35)) s.pending.push({ kind: 'watch', name: c.name, item: ITEM_MAP[it.def].name, amount: Math.round(price * 0.4), night: s.night });
+  }
+  return out;
+}
+
+export function reportStolen(s: GameState): string[] {
+  s.rep += 3;
+  s.coins += 25;
+  s.log.rep += 3;
+  return ['야경대에 신고했다. 손님은 혼비백산 달아났다.', '포상금 +25냥 · 명성 +3'];
+}
+
+export function openPayload(s: GameState, it: ItemInstance, rng: RNG): { title: string; text: string; letter?: string } | null {
+  if (!it.payload || it.payloadTaken) return null;
+  it.payloadTaken = true;
+  const p = it.payload;
+  if (p.kind === 'letter') {
+    const next = LETTERS.find((l) => !s.letters.includes(l.id) && (!p.id || l.id === p.id)) ?? LETTERS.find((l) => !s.letters.includes(l.id));
+    if (next) {
+      s.letters.push(next.id);
+      return { title: '숨겨진 편지', text: `접힌 편지가 들어 있다. 낯익은 필체... 「${next.title}」`, letter: next.id };
+    }
+    const amt = 40 + s.night * 5;
+    s.coins += amt;
+    return { title: '숨겨진 동전', text: `낡은 동전 꾸러미가 들어 있다. +${amt}냥` };
+  }
+  if (p.kind === 'coins') {
+    s.coins += p.amount;
+    return { title: '숨겨진 동전', text: `누군가 비상금을 숨겨 두었다. +${p.amount}냥` };
+  }
+  s.coins += p.value;
+  return { title: '숨겨진 보석', text: `작은 보석 한 알이 굴러 나왔다. 바로 처분했다. +${p.value}냥` };
+}
+
+// ── commissions ───────────────────────────────────────────
+const PATRONS = ['베이 백작부인', '대도서관', '반딧불 마녀회', '늪의 왕실', '은빛 경매장', '익명의 의뢰인'];
+export function refreshCommissions(s: GameState, rng: RNG) {
+  s.commissions = s.commissions.filter((c) => c.expires >= s.night);
+  const max = 2 + (s.rep >= 20 ? 1 : 0);
+  let guard = 0;
+  while (s.commissions.filter((c) => c.id !== 'osric').length < max && guard++ < 5 && s.night >= 2) {
+    const req = makeRequest(s, rng, false);
+    const typical = 90 * (1 + s.night * 0.12) * (req.kind === 'rarity' ? 2 + Number(req.value) : 1);
+    const c: Commission = {
+      id: 'k' + rng.int(1, 1e9),
+      patron: s.flags.vey_patron && rng.chance(0.4) ? '베이 백작부인' : rng.pick(PATRONS),
+      text: rng.pick(['급히 구하고 있소.', '수집품 목록에 빈 자리가 있어서요.', '선물할 물건을 찾고 있어요.', '연구에 필요하다.', '이유는 묻지 마시오.']),
+      req,
+      reward: Math.round(typical * rng.range(1.6, 2.4) / 5) * 5,
+      rep: 2 + (req.kind === 'rarity' ? 1 : 0),
+      expires: s.night + rng.int(3, 6),
+    };
+    s.commissions.push(c);
+  }
+}
+
+export function deliver(s: GameState, com: Commission, it: ItemInstance): string[] {
+  s.inventory = s.inventory.filter((x) => x.uid !== it.uid);
+  s.vitrine = s.vitrine.filter((u) => u !== it.uid);
+  s.commissions = s.commissions.filter((c) => c.id !== com.id);
+  s.coins += com.reward;
+  s.log.earned += com.reward;
+  s.stats.totalEarned += Math.max(0, com.reward - it.paid);
+  s.rep += com.rep;
+  s.log.rep += com.rep;
+  if (com.bonus === 'hand_hour') s.flags.osric_done = 1;
+  return [`의뢰 완료! +${com.reward}냥 · 명성 +${com.rep}`];
+}
+
+// ── dawn ──────────────────────────────────────────────────
+export interface DawnReport {
+  lines: string[];
+  forfeits: string[];
+}
+export function endNight(s: GameState, rng: RNG): DawnReport {
+  const lines: string[] = [];
+  const forfeits: string[] = [];
+  for (const p of [...s.pawns]) {
+    if (p.dueNight <= s.night) {
+      s.pawns = s.pawns.filter((x) => x.id !== p.id);
+      if (p.named === 'elen') {
+        // she always means to come back; if she missed the night (shop closed early) give her one more chance
+        if (!s.flags.elen_redeemed && p.dueNight === s.night && !s.flags.elen_grace) {
+          s.flags.elen_grace = 1;
+          p.dueNight = s.night + 1;
+          s.pawns.push(p);
+          continue;
+        }
+      }
+      if (s.inventory.length < capacity(s) + 2) {
+        s.inventory.push(p.item);
+        forfeits.push(ITEM_MAP[p.item.def].name);
+      }
+    }
+  }
+  s.stats.nights++;
+  s.night++;
+  s.minute = 0;
+  refreshCommissions(s, rng);
+  s.current = null;
+  s.queue = [];
+  return { lines, forfeits };
+}
+
+export function sellableItems(s: GameState) {
+  return s.inventory.filter((i) => !ITEM_MAP[i.def].storyOnly || i.def === 'knight_badge');
+}
+
+export function estimateBuyerValue(it: ItemInstance) {
+  return certifiedValue(it);
+}
+export { apparentValue };
