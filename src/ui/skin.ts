@@ -12,8 +12,10 @@ const PARCH = ['#4a3a28', '#8f7a5a', '#c2ad86', '#e3cfa2', '#f2e4c2'];
 const TEAL = ['#0b2229', '#134451', '#1f6f80', '#3fa6b5', '#8fe3ea'];
 const OX = ['#22080c', '#47141b', '#6e2129', '#9c3a3a', '#d06a5a'];
 const MOSS = ['#0e1f14', '#183623', '#24563a', '#3c8456', '#79c48a'];
+// the UI's ground colour: smoke-darkened walnut, warm rather than purple
+const UMB = ['#110c09', '#18110d', '#211812', '#2e2219', '#3e2f22', '#56422f', '#76603f'];
 
-export const UI_COLORS = { INK, PLUM, WOOD, BRASS, PARCH, TEAL, OX, MOSS };
+export const UI_COLORS = { INK, PLUM, WOOD, BRASS, PARCH, TEAL, OX, MOSS, UMB };
 
 type Px = (x: number, y: number, c: string | null) => void;
 
@@ -88,8 +90,8 @@ function panelFrame() {
       if (d === 3 || d === 4) return grain(a, d) ? WOOD[2] : lit ? WOOD[3] : WOOD[2];
       if (d === 5) return WOOD[1];
       if (d === 6) return INK;
-      if (d === 7) return lit ? PLUM[0] : PLUM[3];
-      return PLUM[1];
+      if (d === 7) return lit ? UMB[0] : UMB[4];
+      return UMB[2];
     },
     (px, w, h) => {
       for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
@@ -119,8 +121,8 @@ function dialogFrame() {
       if (d === 2) return lit ? WOOD[4] : WOOD[2];
       if (d === 3) return WOOD[2];
       if (d === 4) return INK;
-      if (d === 5) return lit ? PLUM[0] : PLUM[3];
-      return PLUM[1];
+      if (d === 5) return lit ? UMB[0] : UMB[4];
+      return UMB[2];
     },
     (px, w, h) => {
       for (const [x, y] of [[2, 2], [w - 3, 2], [2, h - 3], [w - 3, h - 3]]) {
@@ -154,7 +156,7 @@ function buttonFrame(face: string[], state: 'up' | 'hover' | 'down' | 'off', rin
 function insetFrame(bg: string, hi: string) {
   return framed(3, 4, (d, lit) => {
     if (d === 0) return lit ? INK : hi;
-    if (d === 1) return lit ? '#07050a' : bg;
+    if (d === 1) return lit ? '#070504' : bg;
     return bg;
   });
 }
@@ -178,7 +180,7 @@ function plateFrame() {
     if (d === 0) return INK;
     if (d === 1) return lit ? BRASS[4] : BRASS[1];
     if (d === 2) return lit ? BRASS[3] : BRASS[2];
-    return PLUM[0];
+    return UMB[1];
   }, (px, w, h) => {
     for (const [x, y] of [[1, 1], [w - 2, 1], [1, h - 2], [w - 2, h - 2]]) px(x, y, BRASS[5]);
   });
@@ -187,8 +189,8 @@ function plateFrame() {
 function slotFrame() {
   return framed(3, 4, (d, lit) => {
     if (d === 0) return INK;
-    if (d === 1) return lit ? '#07050a' : PLUM[3];
-    return '#120c18';
+    if (d === 1) return lit ? '#070504' : UMB[4];
+    return UMB[1];
   });
 }
 
@@ -202,7 +204,7 @@ function texture(base: string, dots: [string, number][], seed = 7, n = 16) {
   });
 }
 
-function woodBoard() {
+export function woodBoard() {
   // horizontal dark planks for the notice board
   return paint(48, 24, (px) => {
     for (let y = 0; y < 24; y++)
@@ -241,6 +243,59 @@ function coinIcon() {
     px(4, 4, BRASS[0]);
     px(4, 3, BRASS[1]);
     px(3, 4, BRASS[1]);
+  });
+}
+
+function woodGrain() {
+  // vertical-grain wood for button faces
+  return paint(16, 16, (px) => {
+    for (let y = 0; y < 16; y++)
+      for (let x = 0; x < 16; x++) {
+        let c = WOOD[3];
+        if ((x * 5 + Math.floor(y / 3) * 3) % 11 === 0) c = WOOD[2];
+        else if ((x * 7 + y) % 23 === 0) c = WOOD[4];
+        px(x, y, c);
+      }
+  });
+}
+
+function sealIcon() {
+  // 11x11 red wax seal stamped with a crescent
+  return paint(11, 11, (px) => {
+    for (let y = 0; y < 11; y++)
+      for (let x = 0; x < 11; x++) {
+        const dx = x - 5, dy = y - 5;
+        const r = dx * dx + dy * dy + ((x * 3 + y) % 5 === 0 ? 3 : 0);
+        if (r > 30) continue;
+        if (r > 22) { px(x, y, INK); continue; }
+        let c = OX[3];
+        if (dx + dy < -4) c = OX[4];
+        else if (dx + dy > 4) c = OX[1];
+        else if (dx + dy > 1) c = OX[2];
+        px(x, y, c);
+      }
+    for (let y = -2; y <= 2; y++)
+      for (let x = -2; x <= 2; x++) {
+        const a = x * x + y * y <= 5, b = (x - 1) * (x - 1) + (y + 1) * (y + 1) <= 3;
+        if (a && !b) px(5 + x, 5 + y, OX[1]);
+      }
+  });
+}
+
+function flameIcon() {
+  const rows = ['..X..', '.XYX.', '.XYX.', 'XYWYX', 'XYWYX', '.XYX.'];
+  return paint(5, 6, (px) => rows.forEach((r, y) => [...r].forEach((ch, x) => ch !== '.' && px(x, y, ch === 'X' ? '#f08a2c' : ch === 'Y' ? '#ffc35a' : '#fff6dc'))));
+}
+
+function tagFrame() {
+  // a manila price tag: clipped top corners and a punched hole on the left
+  return framed(5, 6, (d, lit) => {
+    if (d === 0) return INK;
+    if (d === 1) return lit ? PARCH[4] : PARCH[1];
+    return PARCH[3];
+  }, (px, w, h) => {
+    for (const [x, y] of [[0, 1], [1, 0], [w - 1, 1], [w - 2, 0], [0, h - 2], [1, h - 1], [w - 1, h - 2], [w - 2, h - 1]]) px(x, y, null);
+    px(1, 1, INK), px(w - 2, 1, INK), px(1, h - 2, INK), px(w - 2, h - 2, INK);
   });
 }
 
@@ -420,21 +475,21 @@ export function logoCanvas(): HTMLCanvasElement {
 // ── install ───────────────────────────────────────────────
 export function installSkin() {
   const u = (d: string) => `url(${d})`;
-  const plumFace = [PLUM[0], PLUM[1], PLUM[2], PLUM[3], PLUM[5], PLUM[6]];
+  const woodFace = [WOOD[0], WOOD[1], WOOD[2], WOOD[3], WOOD[4], WOOD[5]];
   const brassFace = [BRASS[0], BRASS[1], BRASS[2], BRASS[3], BRASS[4], BRASS[5]];
   const oxFace = [OX[0], OX[1], OX[2], OX[3], OX[4], '#f4a090'];
   const tealFace = [TEAL[0], TEAL[1], TEAL[2], TEAL[3], TEAL[4], '#d6fbfb'];
   const vars: Record<string, string> = {
     '--fr-panel': u(panelFrame()),
     '--fr-dialog': u(dialogFrame()),
-    '--fr-inset': u(insetFrame('#110b16', PLUM[3])),
+    '--fr-inset': u(insetFrame(UMB[1], UMB[4])),
     '--fr-paper': u(paperFrame()),
     '--fr-plate': u(plateFrame()),
     '--fr-slot': u(slotFrame()),
-    '--fr-btn': u(buttonFrame(plumFace, 'up')),
-    '--fr-btn-hover': u(buttonFrame(plumFace, 'hover', BRASS[3])),
-    '--fr-btn-down': u(buttonFrame(plumFace, 'down', BRASS[3])),
-    '--fr-btn-off': u(buttonFrame(plumFace, 'off')),
+    '--fr-btn': u(buttonFrame(woodFace, 'up')),
+    '--fr-btn-hover': u(buttonFrame(woodFace, 'hover', BRASS[3])),
+    '--fr-btn-down': u(buttonFrame(woodFace, 'down', BRASS[3])),
+    '--fr-btn-off': u(buttonFrame(woodFace, 'off')),
     '--fr-btn-gold': u(buttonFrame(brassFace, 'up')),
     '--fr-btn-gold-hover': u(buttonFrame(brassFace, 'hover', BRASS[5])),
     '--fr-btn-gold-down': u(buttonFrame(brassFace, 'down', BRASS[5])),
@@ -442,12 +497,16 @@ export function installSkin() {
     '--fr-btn-warn-hover': u(buttonFrame(oxFace, 'hover', BRASS[3])),
     '--fr-btn-teal': u(buttonFrame(tealFace, 'up')),
     '--fr-btn-teal-hover': u(buttonFrame(tealFace, 'hover', '#d6fbfb')),
-    '--tex-panel': u(texture(PLUM[1], [[PLUM[2], 10], [PLUM[0], 8]], 11)),
-    '--tex-dialog': u(texture('#1a1221', [[PLUM[2], 8], [PLUM[0], 10]], 5)),
+    '--tex-panel': u(texture(UMB[2], [[UMB[3], 10], [UMB[1], 8]], 11)),
+    '--tex-dialog': u(texture(UMB[1], [[UMB[2], 9], [UMB[0], 10]], 5)),
     '--tex-paper': u(texture(PARCH[4], [[PARCH[3], 26], ['#f8ecd0', 10]], 3)),
-    '--tex-well': u(texture('#110b16', [['#181020', 10], ['#0b0710', 8]], 9)),
-    '--tex-board': u(woodBoard()),
+    '--tex-well': u(texture(UMB[0], [[UMB[1], 10], ['#0b0806', 8]], 9)),
+    '--tex-wood': u(woodGrain()),
+    '--tex-board': u(texture('#3b2a1c', [['#4a3626', 40], ['#2e2116', 34], ['#56402c', 10]], 21, 24)),
     '--ic-coin': u(coinIcon()),
+    '--ic-seal': u(sealIcon()),
+    '--ic-flame': u(flameIcon()),
+    '--fr-tag': u(tagFrame()),
     '--cur-arrow': `${u(cursor(ARROW))} 0 0`,
     '--cur-hand': `${u(cursor(HAND))} 8 0`,
   };

@@ -350,8 +350,10 @@ export const ITEMS: ItemDef[] = [
 
 export const ITEM_MAP: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 
-export const RARITY_NAMES = ['흔함', '고급', '희귀', '영웅', '전설'];
-export const RARITY_COLORS = ['#b8b2a6', '#6fd08c', '#5fa8ff', '#c07bff', '#ffc94d'];
+// tiers read like a pawnbroker's own words, coloured like the materials on the shelf (dust, verdigris, moonstone, copper, gold)
+export const RARITY_NAMES = ['허드레', '쓸 만함', '귀함', '보물', '전설'];
+export const RARITY_PHRASE = ['아무 물건', '쓸 만한 물건', '귀한 물건', '보물', '전설로 남은 물건'];
+export const RARITY_COLORS = ['#a89a86', '#9fc27a', '#86c2cf', '#e0937a', '#f0c463'];
 export const CAT_NAMES: Record<string, string> = {
   jewelry: '장신구', relic: '유물', mechanism: '기계장치', tome: '서적', arms: '무구', instrument: '악기', vial: '약병', oddity: '기물', trinket: '생활품',
 };

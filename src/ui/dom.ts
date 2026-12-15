@@ -64,6 +64,7 @@ export function typewrite(target: HTMLElement, text: string, speed: number, onDo
   };
 }
 
+/** condition as little lamp pips (no unicode stars) */
 export function stars(n: number, max = 5) {
-  return '<span class="stars">' + '★'.repeat(n) + '<i>' + '★'.repeat(max - n) + '</i></span>';
+  return '<span class="pips">' + '<i class="on"></i>'.repeat(n) + '<i></i>'.repeat(Math.max(0, max - n)) + '</span>';
 }

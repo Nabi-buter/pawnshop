@@ -1,3 +1,4 @@
+import { j } from '../engine/ko';
 import { RNG } from '../engine/rng';
 import { NIGHT_MODS } from '../data/world';
 import { ITEM_MAP, ITEMS, CAT_NAMES } from '../data/items';
@@ -5,7 +6,7 @@ import { TRAITS } from '../data/traits';
 import { LETTERS } from '../data/world';
 import type { Commission, Customer, GameState, ItemInstance, Pawn } from './types';
 import { emptyLog, hasPassive, lv, nightEnd, capacity, codexRecord, pawnSlots } from './state';
-import { generateBuyer, generateSeller, makeRequest, mod, custId } from './customers';
+import { generateBuyer, generateSeller, generateRegular, makeRequest, mod, custId } from './customers';
 import { beatsForNight, BEAT_MAP } from './story';
 import { certifiedValue, makeItem, trueValue, apparentValue } from './valuation';
 
@@ -59,7 +60,7 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
     if (p.kind === 'complaint') {
       cards.push({
         title: '화가 난 손님', tone: 'bad',
-        text: `${p.name}이(가) 씩씩대며 돌아왔다. "어제 산 ${p.item}, 알고 보니 하자품이었소! ${p.amount}냥 돌려주시오."`,
+        text: `${j(p.name, '이/가')} 씩씩대며 돌아왔다. "어제 산 ${p.item}, 알고 보니 하자품이었소! ${p.amount}냥 돌려주시오."`,
         choices: [
           { label: `환불해 준다 (-${p.amount}냥)`, run: (st) => { const pay = Math.min(st.coins, p.amount); st.coins -= pay; st.log.spent += pay; return '손님은 투덜대며 돈을 받아 갔다. 평판은 지켰다.'; } },
           { label: '모른 척한다 (명성 -4)', run: (st) => { st.rep = Math.max(0, st.rep - 4); return '"이 가게, 소문 다 낼 거요!" 문이 거칠게 닫혔다.'; } },
@@ -69,7 +70,7 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
       const fine = Math.min(s.coins, p.amount);
       s.coins -= fine;
       s.rep = Math.max(0, s.rep - 2);
-      cards.push({ title: '야경대의 방문', tone: 'bad', text: `야경대원이 찾아왔다. 당신이 판 ${p.item}이(가) 도난품으로 밝혀졌다. 벌금 ${fine}냥을 물었다. (명성 -2)` });
+      cards.push({ title: '야경대의 방문', tone: 'bad', text: `야경대원이 찾아왔다. 당신이 판 ${j(p.item, '이/가')} 도난품이었다고 한다. 벌금 ${fine}냥을 물고, 소문이 조금 나빠졌다.` });
     }
   }
   s.pending = s.pending.filter((e) => e.night >= s.night);
@@ -83,7 +84,7 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
     s.vitrine = s.vitrine.filter((u) => u !== it.uid);
     const pay = Math.min(s.coins, fine);
     s.coins -= pay;
-    cards.push({ title: '야경대 불시 점검', tone: 'bad', text: `야경대가 진열장을 뒤졌다. ${ITEM_MAP[it.def].name}은(는) 수배된 도난품이었다. 압수당하고 벌금 ${pay}냥을 냈다.` });
+    cards.push({ title: '야경대 불시 점검', tone: 'bad', text: `야경대가 진열장을 뒤졌다. ${j(ITEM_MAP[it.def].name, '은/는')} 수배된 도난품이었다. 압수당하고 벌금 ${pay}냥을 냈다.` });
   }
   // curses
   const cursed = s.inventory.filter((i) => i.traits.includes('cursed'));
@@ -103,12 +104,20 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
     const it = makeItem(def.id, rng, { night: s.night });
     it.origin = '잉크의 선물';
     s.inventory.push(it);
-    cards.push({ title: '잉크의 선물', tone: 'good', text: `잉크가 어디선가 ${def.unknown}을(를) 물어 와 발치에 내려놓았다. 자랑스러운 얼굴이다.` });
+    cards.push({ title: '잉크의 선물', tone: 'good', text: `잉크가 어디선가 ${j(def.unknown, '을/를')} 물어 와 발치에 내려놓았다. 자랑스러운 얼굴이다.` });
   }
   if (rng.chance(0.08)) {
     const amt = rng.int(10, 30) + s.night * 2;
     s.coins += amt;
     cards.push({ title: '마룻바닥 아래', tone: 'good', text: `삐걱대는 마룻장 아래에서 일세가 숨겨 둔 동전 꾸러미를 찾았다. +${amt}냥` });
+  }
+  // a regular sends word ahead: something good is coming tonight
+  const fond = (s.regulars ?? []).filter((r) => r.fond >= 2 && r.lastNight <= s.night - 2);
+  if (fond.length && s.night >= 4 && rng.chance(0.3)) {
+    const r = rng.pick(fond);
+    const c = generateRegular(s, rng, r);
+    s.queue.push(c);
+    cards.push({ title: '문틈의 쪽지', tone: 'good', text: `문틈에 쪽지가 끼워져 있었다.\n「좋은 물건을 구했소. 오늘 밤 들르리다. — ${r.name}」` });
   }
   return cards;
 }
@@ -144,6 +153,8 @@ export function nextCustomer(s: GameState, rng: RNG): Customer | null {
   const buyChance = sellable === 0 ? 0 : Math.min(0.55, 0.25 + sellable * 0.06);
   if (s.night === 1 && randLeft === 4) return generateSeller(s, rng, 'sell');
   if (rng.chance(buyChance)) return generateBuyer(s, rng);
+  const back = (s.regulars ?? []).filter((r) => r.lastNight <= s.night - 2);
+  if (back.length && s.night >= 3 && rng.chance(0.2)) return generateRegular(s, rng, rng.pick(back));
   const pawnOk = s.pawns.length < pawnSlots(s);
   return generateSeller(s, rng, pawnOk && rng.chance(0.22) ? 'pawn' : 'sell');
 }
@@ -206,7 +217,14 @@ export function buyFrom(s: GameState, c: Customer, price: number, generous: bool
   s.rep = Math.max(0, s.rep + rep);
   s.log.rep += rep;
   const out: string[] = [];
-  if (rep > 0) out.push(`공정한 거래 · 명성 +${rep}`);
+  if (rep > 0) out.push(`값을 후하게 쳐 줬다. 명성 +${rep}`);
+  if (rep > 0 && !c.story && !c.named) {
+    // remembered as a fair shop: they may come back as a regular
+    s.regulars ??= [];
+    const r = s.regulars.find((x) => x.name === c.name && x.title === c.title);
+    if (r) r.fond++;
+    else if (s.regulars.length < 8) s.regulars.push({ name: c.name, title: c.title, look: c.look, personality: c.personality, fond: 1, lastNight: s.night });
+  }
   if (rep < 0) out.push(`명성 ${rep}`);
   return out;
 }
@@ -271,7 +289,7 @@ export function sellTo(s: GameState, c: Customer, it: ItemInstance, price: numbe
   if (it.traits.includes('stolen')) {
     if (it.revealed.includes('stolen')) {
       s.rep = Math.max(0, s.rep - 3);
-      out.push('장물을 알고도 팔았다 · 명성 -3');
+      out.push('장물인 걸 알고도 팔았다. 명성 -3');
     }
     if (rng.chance(0.35)) s.pending.push({ kind: 'watch', name: c.name, item: ITEM_MAP[it.def].name, amount: Math.round(price * 0.4), night: s.night });
   }
@@ -282,7 +300,7 @@ export function reportStolen(s: GameState): string[] {
   s.rep += 3;
   s.coins += 25;
   s.log.rep += 3;
-  return ['야경대에 신고했다. 손님은 혼비백산 달아났다.', '포상금 +25냥 · 명성 +3'];
+  return ['야경대에 신고했다. 손님은 혼비백산 달아났다.', '포상금 25냥, 명성 +3'];
 }
 
 const STORY_LETTERS = ['l7'];
@@ -341,7 +359,7 @@ export function deliver(s: GameState, com: Commission, it: ItemInstance): string
   s.rep += com.rep;
   s.log.rep += com.rep;
   if (com.bonus === 'hand_hour') s.flags.osric_done = 1;
-  return [`의뢰 완료! +${com.reward}냥 · 명성 +${com.rep}`];
+  return [`${j(com.patron, '이/가')} 사례금 ${com.reward}냥을 보내왔다. 명성 +${com.rep}`];
 }
 
 // ── dawn ──────────────────────────────────────────────────

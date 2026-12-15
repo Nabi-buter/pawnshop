@@ -82,6 +82,10 @@ export interface Look {
 }
 
 export interface Customer {
+  /** a returning regular (index into s.regulars by name) */
+  regular?: string;
+  /** what they said their price was (kept so the line doesn't change on every menu redraw) */
+  askLine?: string;
   id: string;
   name: string;
   title: string; // short descriptor e.g. "방랑 시인"
@@ -147,6 +151,8 @@ export interface NightLog {
 }
 
 export interface GameState {
+  /** customers who were treated fairly and may come back */
+  regulars: Regular[];
   version: number;
   seed: number;
   night: number;
@@ -182,4 +188,15 @@ export interface PendingEvent {
   item: string;
   amount: number;
   night: number;
+}
+
+export interface Regular {
+  name: string;
+  title: string;
+  look: Look;
+  personality: Personality;
+  /** how many good deals so far */
+  fond: number;
+  lastNight: number;
+  gifted?: boolean;
 }

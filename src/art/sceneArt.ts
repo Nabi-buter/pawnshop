@@ -309,3 +309,122 @@ export function drawPortraitFrame(size: number): Sprite {
 }
 
 export { ITEM_SIZE, ITEM_MAP };
+
+// ── wide / tall screens ───────────────────────────────────
+// The shop is composed around a 320x180 core. On screens that aren't 16:9 the room grows
+// outward: wallpaper and wainscot continue sideways, beams appear above, the counter front
+// continues below, and each side wing gets its own little corner of the shop.
+const mod = (n: number, m: number) => ((n % m) + m) % m;
+
+/** x positions (canvas coords) of the wall sconces that light the side wings */
+export function wingSconces(VW: number, ox: number): number[] {
+  const out: number[] = [];
+  if (ox >= 18) out.push(Math.round(ox / 2), VW - Math.round(ox / 2));
+  return out;
+}
+
+export function extendRoom(core: Sprite, VW: number, VH: number, ox: number, oy: number): Sprite {
+  const s = new Sprite(VW, VH);
+  const rng = new RNG(4321);
+  for (let y = 0; y < VH; y++)
+    for (let x = 0; x < VW; x++) {
+      const gx = x - ox,
+        gy = y - oy;
+      let c: number;
+      if (gy < 0) {
+        // ceiling: dark boards with a heavy beam every 40px
+        const beam = mod(gx + 20, 40) < 6;
+        c = beam ? (mod(gx + 20, 40) < 2 ? R.darkwood[2] : R.darkwood[1]) : mod(gy, 8) === 0 ? R.ink[2] : R.ink[3];
+        if (!beam && bayer(x, y) > 0.92) c = R.darkwood[0];
+      } else if (gy < 112) {
+        const stripe = mod(Math.floor(gx / 10), 2);
+        const motif = (mod(gx, 10) - 5) ** 2 + (mod(gy, 14) - 7) ** 2 < 6;
+        c = stripe ? R.plum[1] : R.plum[0];
+        if (motif && bayer(gx, gy) > 0.4) c = R.plum[2];
+      } else {
+        const local = mod(gx, 16);
+        const tone = 2 + (mod(Math.floor(gx / 16) * 7, 3) === 0 ? 1 : 0);
+        c = R.darkwood[local === 0 ? tone - 1 : local === 1 ? Math.min(4, tone + 1) : tone];
+        if (local > 1 && rng.chance(0.04)) c = R.darkwood[tone - 1];
+      }
+      s.set(x, y, c);
+    }
+  // crown moulding + rail, full width
+  s.hcyl(0, oy, VW, 5, R.darkwood, 0, 3);
+  s.rect(0, oy + 5, VW, 1, R.gold[1]);
+  s.hcyl(0, oy + 109, VW, 4, R.wood, 1, 4);
+  if (oy > 0) s.rect(0, oy - 1, VW, 1, INK);
+
+  // left wing: a framed portrait of the old owner and a coat peg
+  const lw = ox;
+  if (lw >= 26) {
+    const cx = Math.round(lw / 2);
+    const fx = cx - 9,
+      fy = oy + 44;
+    s.box(fx, fy, 18, 24, R.gold, 2);
+    s.rect(fx + 2, fy + 2, 14, 20, R.ink[2]);
+    s.ellipse(fx + 9, fy + 10, 4, 4.5, R.bone, { lo: 1, hi: 3 });
+    s.rect(fx + 5, fy + 15, 8, 7, R.plum[2]);
+    s.rect(fx + 6, fy + 6, 6, 2, R.white[3]); // grey hair
+    s.line(cx, fy - 6, fx + 3, fy, R.iron[2]);
+    s.line(cx, fy - 6, fx + 15, fy, R.iron[2]);
+    s.set(cx, fy - 7, R.brass[3]);
+    // peg rail with a hanging scarf
+    s.hcyl(cx - 12, oy + 84, 24, 3, R.wood, 1, 4);
+    s.rect(cx + 4, oy + 87, 5, 18, R.red[2]);
+    s.rect(cx + 4, oy + 87, 1, 18, R.red[3]);
+    s.rect(cx + 4, oy + 105, 5, 1, R.red[1]);
+    s.set(cx - 6, oy + 85, R.brass[4]);
+  }
+  // right wing: a narrow shelf of jars and a hanging bundle of herbs
+  const rw = VW - (ox + SW);
+  if (rw >= 26) {
+    const cx = ox + SW + Math.round(rw / 2);
+    s.hcyl(cx - 12, oy + 72, 24, 3, R.wood, 1, 4);
+    s.rect(cx - 12, oy + 75, 24, 1, INK);
+    const jars: [number, number[]][] = [[-9, R.teal], [-3, R.amethyst], [3, R.emerald], [8, R.fire]];
+    for (const [dx, ramp] of jars) {
+      s.rect(cx + dx - 2, oy + 64, 5, 8, R.ink[2]);
+      s.rect(cx + dx - 1, oy + 66, 3, 6, ramp[2]);
+      s.set(cx + dx - 1, oy + 66, ramp[4]);
+      s.rect(cx + dx - 2, oy + 63, 5, 1, R.wood[2]);
+    }
+    for (let i = 0; i < 4; i++) s.line(cx - 4 + i * 2, oy + 12, cx - 6 + i * 3, oy + 30 + (i % 2) * 3, i % 2 ? R.green[2] : R.green[1]);
+    s.rect(cx - 6, oy + 12, 8, 2, R.red[2]);
+    s.line(cx - 2, oy + 6, cx - 2, oy + 12, R.iron[2]);
+  }
+  // sconce brackets (the flames are animated by the scene)
+  for (const sx of wingSconces(VW, ox)) {
+    s.rect(sx - 1, oy + 30, 3, 6, R.brass[2]);
+    s.rect(sx - 3, oy + 28, 7, 2, R.brass[3]);
+    s.set(sx - 3, oy + 28, R.brass[4]);
+    s.rect(sx - 1, oy + 22, 3, 6, R.bone[3]);
+    s.set(sx - 1, oy + 22, R.bone[4]);
+  }
+  // the core room goes in last, verbatim (its transparent window lets the sky through)
+  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
+    const X = x + ox, Y = y + oy;
+    if (X >= 0 && Y >= 0 && X < VW && Y < VH) s.px[Y * VW + X] = core.px[y * SW + x];
+  }
+  return s;
+}
+
+export function extendCounter(core: Sprite, VW: number, VH: number, ox: number, oy: number): Sprite {
+  const s = new Sprite(VW, VH);
+  for (let y = oy + COUNTER_Y; y < VH; y++)
+    for (let x = 0; x < VW; x++) {
+      const gx = x - ox,
+        gy = y - oy;
+      let c: number;
+      if (gx >= 0 && gx < SW && gy < SH) c = core.px[gy * SW + gx];
+      else {
+        // continue the counter by sampling the first panel bay of the core, periodically
+        const sx = 8 + mod(gx - 8, 52);
+        const sy = gy < SH ? gy : gy === SH ? SH - 1 : SH - 2;
+        c = core.px[sy * SW + sx];
+        if (gy >= SH + 1 && mod(gy - SH, 14) === 13) c = R.darkwood[0];
+      }
+      s.set(x, y, c);
+    }
+  return s;
+}

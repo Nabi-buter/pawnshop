@@ -1,3 +1,4 @@
+import { j } from '../engine/ko';
 // The close-up appraisal table: sweep tools over the item to uncover hidden traits.
 import { itemSprite, drawMark, ITEM_SIZE } from '../art/itemArt';
 import { icon } from '../art/icons';
@@ -134,7 +135,7 @@ export class Appraisal {
     this.cv.addEventListener('pointerleave', () => (this.pointer.inside = false));
     this.renderTools();
     this.renderSide();
-    this.say(this.tool ? '' : '도구를 골라 물건을 살펴보세요. 렌즈로 물건 위를 천천히 훑으면 숨은 흔적이 드러납니다.');
+    this.say(this.tool ? '' : '왼쪽에서 도구를 고르고, 물건 위를 천천히 훑어 보자. 무언가 걸리면 손끝이 먼저 알아챈다.');
     this.raf = requestAnimationFrame(this.loop);
   }
 
@@ -173,7 +174,7 @@ export class Appraisal {
         `${def.name}`,
         () => this.selectTool(id),
         'tool' + (this.tool === id ? ' active' : '') + (done ? ' done' : '') + (!has ? ' locked' : ''),
-        { disabled, sub: !has ? '미보유' : done ? '확인 완료' : id === 'scale' && !isMetal ? '금속 아님' : (toolMinutes(this.s, def.minutes, id) ? `${toolMinutes(this.s, def.minutes, id)}분` : '시간 없음'), title: def.desc },
+        { disabled, sub: !has ? '아직 없다' : done ? '다 봤다' : id === 'scale' && !isMetal ? '쇠붙이가 아니다' : (toolMinutes(this.s, def.minutes, id) ? `${toolMinutes(this.s, def.minutes, id)}분` : '금방'), title: def.desc },
       );
       const ic = icon(def.icon, 2);
       ic.className = 'ticon';
@@ -194,13 +195,13 @@ export class Appraisal {
     const head = el('div', 'ap-head');
     head.innerHTML = `
       <div class="ap-name" style="color:${it.identified ? RARITY_COLORS[d.rarity] : '#e6d7b4'}">${displayName(it)}</div>
-      <div class="ap-meta">${it.identified ? `<span class="tag" style="border-color:${RARITY_COLORS[d.rarity]};color:${RARITY_COLORS[d.rarity]}">${RARITY_NAMES[d.rarity]}</span>` : '<span class="tag">미확인</span>'}
+      <div class="ap-meta">${it.identified ? `<span class="tag" style="border-color:${RARITY_COLORS[d.rarity]};color:${RARITY_COLORS[d.rarity]}">${RARITY_NAMES[d.rarity]}</span>` : '<span class="tag">정체 모름</span>'}
       <span class="tag">${CAT_NAMES[d.cat]}</span> <span class="cond">상태 ${stars(it.condition)} ${COND_NAMES[it.condition - 1]}</span></div>
-      ${it.identified ? `<div class="ap-desc">${d.desc}</div>` : '<div class="ap-desc dim">정체를 알 수 없다. 도구로 살펴보면 무엇인지 알 수 있을 것이다.</div>'}
+      ${it.identified ? `<div class="ap-desc">${d.desc}</div>` : '<div class="ap-desc dim">무엇인지 아직 모르겠다. 좀 더 들여다봐야겠다.</div>'}
     `;
     side.appendChild(head);
     const val = el('div', 'ap-value');
-    val.innerHTML = `<div class="lbl">추정 가치</div><div class="range"><span class="coin"></span>${lo.toLocaleString('ko-KR')} <i>~</i> ${hi.toLocaleString('ko-KR')}</div>`;
+    val.innerHTML = `<div class="lbl">내 짐작</div><div class="range"><span class="coin"></span>${lo.toLocaleString('ko-KR')} <i>~</i> ${hi.toLocaleString('ko-KR')}</div>`;
     const bar = el('div', 'vbar');
     const max = Math.log(Math.max(hi, 10) * 1.6);
     const minL = Math.log(Math.max(1, Math.min(lo, 10) * 0.4));
@@ -210,8 +211,8 @@ export class Appraisal {
     if (this.hooks.context) val.appendChild(el('div', 'ctx', this.hooks.context));
     side.appendChild(val);
     const tr = el('div', 'ap-traits');
-    tr.appendChild(el('div', 'lbl', '발견한 특성'));
-    if (!it.revealed.length) tr.appendChild(el('div', 'dim small', '아직 아무것도 발견하지 못했다.'));
+    tr.appendChild(el('div', 'lbl', '알아낸 것'));
+    if (!it.revealed.length) tr.appendChild(el('div', 'dim small', '아직 아무것도 찾지 못했다.'));
     for (const t of it.revealed) {
       const T = TRAITS[t];
       const cls = T.good === true ? 'good' : T.good === false ? 'bad' : 'odd';
@@ -221,11 +222,11 @@ export class Appraisal {
     const done = el('div', 'ap-done');
     const owned = ownedTools(this.s);
     const left = possibleTraits(it).filter((t) => owned.includes(TRAITS[t].tool));
-    done.innerHTML = left.length ? `<span class="dim small">아직 확인하지 않은 가능성이 남아 있다. (점 표시된 도구)</span>` : `<span class="good small">보유한 도구로 확인할 수 있는 것은 모두 확인했다.</span>`;
+    done.innerHTML = left.length ? `<span class="dim small">점이 찍힌 도구로는 아직 볼 것이 남았다.</span>` : `<span class="good small">가진 도구로 볼 수 있는 건 다 봤다.</span>`;
     side.appendChild(done);
-    const clock = el('div', 'ap-clock small dim', `남은 밤: ${Math.max(0, nightEnd(this.s) - this.s.minute)}분`);
+    const clock = el('div', 'ap-clock small dim', `새벽까지 ${Math.max(0, nightEnd(this.s) - this.s.minute)}분`);
     side.appendChild(clock);
-    side.appendChild(btn('감정 마치기', () => this.close(), 'btn primary wide', { sub: 'Esc' }));
+    side.appendChild(btn('내려놓는다', () => this.close(), 'btn primary wide'));
   }
 
   selectTool(id: ToolId) {
@@ -241,7 +242,7 @@ export class Appraisal {
     audio.play('open');
     if (!def.lens) {
       if (this.it.toolsDone.includes(id)) {
-        this.say('이미 확인했다.');
+        this.say('이건 이미 봤다.');
       } else {
         this.instant = { tool: id, t: 0, dur: id === 'scale' ? 1.8 : 1.6 };
         this.say(id === 'scale' ? '저울에 올려 무게를 단다...' : '장부를 넘기며 기록을 대조한다...');
@@ -250,7 +251,7 @@ export class Appraisal {
       }
     } else {
       this.say(
-        id === 'loupe' ? '확대경으로 표면을 훑어보자. 각인, 균열, 이음새...' : id === 'lamp' ? '달빛을 비추자. 숨겨진 룬과 글귀가 떠오를지도.' : '종을 울리며 귀를 기울이자. 종소리가 변하는 곳을 찾아라.',
+        id === 'loupe' ? '돋보기로 겉을 훑는다. 각인, 금, 이음새...' : id === 'lamp' ? '달빛 등잔을 비춘다. 숨은 글귀가 떠오를지도 모른다.' : '종을 울리고 귀를 기울인다. 소리가 달라지는 곳이 있다.',
       );
     }
     this.renderTools();
@@ -265,7 +266,7 @@ export class Appraisal {
     this.it.toolsDone.push(id);
     const foundAny = this.it.traits.some((t) => TRAITS[t].tool === id);
     if (!foundAny) {
-      this.say(`${TOOLS[id].name}: 특별한 점은 없다. 적어도 이 도구로는.`, 'neutral');
+      this.say(`${j(TOOLS[id].name, '으로/로')}는 별다른 게 보이지 않는다.`, 'neutral');
       audio.play('stamp');
     }
     this.identify();
@@ -289,7 +290,7 @@ export class Appraisal {
     if (this.it.revealed.includes(t)) return;
     this.it.revealed.push(t);
     const T = TRAITS[t];
-    this.say(`발견! ${T.name} — ${T.desc}`, T.good === false ? 'bad' : T.good === null ? 'odd' : 'good');
+    this.say(`${T.name}. ${T.desc}`, T.good === false ? 'bad' : T.good === null ? 'odd' : 'good');
     audio.play(t === 'cursed' ? 'curse' : t === 'haunted' ? 'ghost' : T.good === false ? 'bad' : 'discover');
     this.cv.classList.remove('flash', 'flash-bad');
     void this.cv.offsetWidth;

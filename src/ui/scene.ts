@@ -1,5 +1,5 @@
 // Shop scene renderer: 320x180 internal canvas, scaled up with nearest-neighbour.
-import { SW, SH, COUNTER_Y, drawRoom, drawCounter, drawSky, drawCat, drawTeapot, drawCandle, drawLantern, drawBell, drawVitrine, drawCoins, itemIcon } from '../art/sceneArt';
+import { SW, SH, COUNTER_Y, drawRoom, drawCounter, extendRoom, extendCounter, wingSconces, drawSky, drawCat, drawTeapot, drawCandle, drawLantern, drawBell, drawVitrine, drawCoins, itemIcon } from '../art/sceneArt';
 import { charSprite, CHAR_H, CHAR_W, Expr } from '../art/charArt';
 import { itemSprite } from '../art/itemArt';
 import type { Customer, GameState } from '../game/types';
@@ -25,8 +25,15 @@ export class ShopScene {
   light: HTMLCanvasElement;
   lctx: CanvasRenderingContext2D;
   room!: HTMLCanvasElement;
-  counter: HTMLCanvasElement;
+  counter!: HTMLCanvasElement;
+  counterCore = drawCounter();
   sky!: HTMLCanvasElement;
+  /** canvas size and where the 320x180 core sits inside it */
+  vw = SW;
+  vh = SH;
+  ox = 0;
+  oy = 0;
+  sconces: number[] = [];
   roomKey = '';
   skyKey = '';
   t = 0;
@@ -58,15 +65,30 @@ export class ShopScene {
     this.light.width = SW;
     this.light.height = SH;
     this.lctx = this.light.getContext('2d')!;
-    this.counter = drawCounter().canvas();
+    this.resize(SW, SH);
     for (let i = 0; i < 40; i++) this.spawnDust(true);
+  }
+
+  /** grow the canvas around the core so the shop fills any screen shape */
+  resize(vw: number, vh: number) {
+    vw = Math.max(SW, vw);
+    vh = Math.max(SH, vh);
+    if (vw === this.vw && vh === this.vh && this.counter) return;
+    this.vw = this.cv.width = this.light.width = vw;
+    this.vh = this.cv.height = this.light.height = vh;
+    this.ox = Math.floor((vw - SW) / 2);
+    this.oy = Math.floor((vh - SH) / 2);
+    this.sconces = wingSconces(vw, this.ox);
+    this.counter = extendCounter(this.counterCore, vw, vh, this.ox, this.oy).canvas();
+    this.roomKey = '';
   }
 
   private syncRoom(s: GameState) {
     const key = [lv(s, 'shelves'), capacity(s), lv(s, 'chimes'), lv(s, 'sign')].join(',');
     if (key !== this.roomKey) {
       this.roomKey = key;
-      this.room = drawRoom({ shelves: lv(s, 'shelves'), capacity: capacity(s), sign: lv(s, 'sign'), chimes: !!lv(s, 'chimes'), cat: !!lv(s, 'cat'), teapot: !!lv(s, 'teapot'), vitrine: lv(s, 'vitrine') }).canvas();
+      const core = drawRoom({ shelves: lv(s, 'shelves'), capacity: capacity(s), sign: lv(s, 'sign'), chimes: !!lv(s, 'chimes'), cat: !!lv(s, 'cat'), teapot: !!lv(s, 'teapot'), vitrine: lv(s, 'vitrine') });
+      this.room = extendRoom(core, this.vw, this.vh, this.ox, this.oy).canvas();
     }
     if (this.skyKey !== s.nightMod) {
       this.skyKey = s.nightMod;
@@ -97,7 +119,7 @@ export class ShopScene {
   spawnDust(anywhere = false) {
     const lx = Math.random() < 0.5 ? 84 : 236;
     this.particles.push({
-      x: anywhere ? Math.random() * SW : lx + (Math.random() - 0.5) * 60,
+      x: anywhere ? Math.random() * this.vw - this.ox : lx + (Math.random() - 0.5) * 60,
       y: anywhere ? Math.random() * 130 : 20 + Math.random() * 100,
       vx: (Math.random() - 0.5) * 2,
       vy: (Math.random() - 0.5) * 1.5,
@@ -151,9 +173,11 @@ export class ShopScene {
     const t = this.t;
     ctx.save();
     if (this.shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * this.shake * 3), 0);
-    // sky behind window
-    ctx.drawImage(this.sky, 266, 6);
+    // sky behind window, then the (wide) room with its window cut out
+    ctx.drawImage(this.sky, 266 + this.ox, 6 + this.oy);
     ctx.drawImage(this.room, 0, 0);
+    ctx.save();
+    ctx.translate(this.ox, this.oy);
     // window mullions over sky
     ctx.fillStyle = PALETTE_HEX[R.darkwood[2]];
     ctx.fillRect(289, 6, 2, 90);
@@ -201,7 +225,7 @@ export class ShopScene {
     if (this.cust) this.drawCustomer(ctx);
 
     // counter + props
-    ctx.drawImage(this.counter, 0, 0);
+    ctx.drawImage(this.counter, -this.ox, -this.oy);
     if (this.cust) this.drawHands(ctx);
     if (lv(s, 'cat')) {
       const purr = t - this.catT < 1.6;
@@ -247,7 +271,10 @@ export class ShopScene {
       ctx.globalAlpha = 1;
     }
     this.drawFlames(ctx, s);
+    ctx.restore();
     this.drawLighting(ctx, s);
+    ctx.save();
+    ctx.translate(this.ox, this.oy);
     // particles (additive)
     for (const p of this.particles) {
       if (p.kind === 'rain') continue;
@@ -264,6 +291,7 @@ export class ShopScene {
       } else ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
     }
     ctx.globalAlpha = 1;
+    ctx.restore();
     ctx.restore();
   }
 
@@ -358,6 +386,7 @@ export class ShopScene {
       ctx.fillRect(x - (f > 0 ? 1 : 0), y - hh + 1, 1, Math.max(1, hh - 2));
     };
     flame(301, COUNTER_Y - 11, 4);
+    for (const sx of this.sconces) flame(sx - this.ox, 22, 3);
     for (const lx of [84, 236]) flame(lx, 25, 4, lv(s, 'sign') >= 2);
     if (lv(s, 'teapot') && Math.random() < 0.08) this.particles.push({ x: 270 + Math.random() * 4, y: COUNTER_Y - 13, vx: 1, vy: -6, life: 0, max: 2, color: '#d3e2ef', size: 1, kind: 'smoke' });
   }
@@ -368,10 +397,12 @@ export class ShopScene {
     const mod = NIGHT_MODS.find((m) => m.id === s.nightMod) ?? NIGHT_MODS[0];
     // late-night darkening, and dawn blush near the end
     const prog = Math.min(1, s.minute / 300);
+    l.setTransform(1, 0, 0, 1, 0, 0);
     l.globalCompositeOperation = 'source-over';
     l.fillStyle = mod.tint;
-    l.fillRect(0, 0, SW, SH);
+    l.fillRect(0, 0, this.vw, this.vh);
     l.globalCompositeOperation = 'lighter';
+    l.translate(this.ox, this.oy);
     const glow = (x: number, y: number, r: number, col: string, a: number) => {
       const g = l.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, col.replace('A', String(a)));
@@ -384,10 +415,12 @@ export class ShopScene {
     for (const lx of [84, 236]) glow(lx, 24, 95 * flick, blue ? 'rgba(140,200,230,A)' : 'rgba(255,190,120,A)', 0.85);
     glow(301, COUNTER_Y - 14, 70 * flick, 'rgba(255,170,90,A)', 0.8);
     glow(160, 120, 140, 'rgba(255,200,150,A)', 0.35);
+    for (const sx of this.sconces) glow(sx - this.ox, 20, 60 * flick, 'rgba(255,180,110,A)', 0.7);
     const moonCol = s.nightMod === 'bloodmoon' ? 'rgba(255,80,90,A)' : 'rgba(120,170,255,A)';
     glow(292, 50, 70, moonCol, 0.45);
     if (s.flags.hand_hour && s.flags.hand_minute && s.flags.hand_second) glow(160, 17, 30, 'rgba(255,240,180,A)', 0.6);
     if (prog > 0.85) glow(292, 40, 90, 'rgba(255,170,190,A)', (prog - 0.85) * 2.5);
+    l.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'multiply';
     ctx.drawImage(this.light, 0, 0);
     ctx.globalCompositeOperation = 'screen';
@@ -396,11 +429,12 @@ export class ShopScene {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     // vignette
-    const v = ctx.createRadialGradient(SW / 2, SH / 2, SH * 0.45, SW / 2, SH / 2, SW * 0.62);
+    const W = this.vw, H = this.vh;
+    const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, Math.max(W * 0.62, H * 0.9));
     v.addColorStop(0, 'rgba(0,0,0,0)');
     v.addColorStop(1, 'rgba(5,3,10,0.55)');
     ctx.fillStyle = v;
-    ctx.fillRect(0, 0, SW, SH);
+    ctx.fillRect(0, 0, W, H);
   }
 
   /** returns semantic region under scene coords */

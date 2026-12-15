@@ -1,3 +1,4 @@
+import { j } from '../engine/ko';
 // Scripted story beats. Each beat injects a hand-authored customer into a night.
 import { RNG } from '../engine/rng';
 import { NAMED_LOOKS } from '../data/customers';
@@ -232,10 +233,10 @@ export const BEATS: Beat[] = [
               st.titheMissed++;
               st.rep = Math.max(0, st.rep - 5);
               if (st.titheMissed >= 2) st.ended = 'dark';
-              return { lines: ['...부족하다.', taken.length ? `(${taken.join(', ')}을(를) 가져갔다.)` : '', '등불이 흐려진다. 다음엔 더 많이 받겠다.'].filter(Boolean), expr: 'angry', leave: true };
+              return { lines: ['...부족하다.', taken.length ? `(${j(taken.join(', '), '을/를')} 가져갔다.)` : '', '등불이 흐려진다. 다음엔 더 많이 받겠다.'].filter(Boolean), expr: 'angry', leave: true };
             }
             st.titheMissed = 0;
-            return { lines: ['물건으로 받겠다.', `(${taken.join(', ')}을(를) 가져갔다.)`], leave: true };
+            return { lines: ['물건으로 받겠다.', `(${j(taken.join(', '), '을/를')} 가져갔다.)`], leave: true };
           },
         });
       }
@@ -417,7 +418,7 @@ export const BEATS: Beat[] = [
           st.coins += 150;
           st.log.earned += 150;
           st.log.rep += 5;
-          return { lines: ['(호루라기 소리. 야경대원들이 들이닥친다.)', '이, 이 배신자! 아니... 원래 우린 아무 사이도 아니었지.', '(바르토는 끌려갔다. 현상금 150냥 · 명성 +5)'], expr: 'angry', leave: true, rewards: [{ kind: 'rep', amount: 5 }] };
+          return { lines: ['(호루라기 소리. 야경대원들이 들이닥친다.)', '이, 이 배신자! 아니... 원래 우린 아무 사이도 아니었지.', '(바르토는 끌려갔다. 현상금 150냥이 들어왔다.)'], expr: 'angry', leave: true, rewards: [{ kind: 'rep', amount: 5 }] };
         },
       },
       {

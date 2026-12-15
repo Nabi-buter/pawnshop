@@ -31,6 +31,7 @@ export function newGame(): GameState {
     pending: [],
     market: { hot: '', cold: '' },
     sets: [],
+    regulars: [],
   };
 }
 

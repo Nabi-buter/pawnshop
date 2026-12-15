@@ -1,9 +1,9 @@
 import { RNG } from '../engine/rng';
 import { ARCHETYPES, LINES } from '../data/customers';
-import { ITEMS, ITEM_MAP, CAT_NAMES, RARITY_NAMES } from '../data/items';
+import { ITEMS, ITEM_MAP, CAT_NAMES, RARITY_PHRASE } from '../data/items';
 import { NIGHT_MODS } from '../data/world';
 import { TRAITS } from '../data/traits';
-import type { BuyRequest, Customer, GameState, ItemInstance, Look, Personality } from './types';
+import type { BuyRequest, Customer, GameState, ItemInstance, Look, Personality, Regular } from './types';
 import { apparentValue, certifiedValue, makeItem, trueValue } from './valuation';
 import { hasPassive, lv } from './state';
 import { setBuyerBonus } from '../data/sets';
@@ -137,6 +137,30 @@ export function generateSeller(s: GameState, rng: RNG, intent: 'sell' | 'pawn' =
   return c;
 }
 
+/** a regular comes back: same face, warmer, and with something better than last time */
+export function generateRegular(s: GameState, rng: RNG, r: Regular): Customer {
+  const c = generateSeller(s, rng, 'sell');
+  // better goods: roll twice with a boost and keep the pricier one
+  const a = makeItem(pickItemDef(s, rng, 1.6).id, rng, { boost: mod(s).traitBoost, night: s.night });
+  if (trueValue(a) > trueValue(c.item!)) {
+    c.item = a;
+    a.origin = r.name;
+    priceSeller(c, rng, s);
+    c.hint = makeHint(a, c, rng);
+  }
+  c.name = r.name;
+  c.item!.origin = r.name;
+  c.title = r.title;
+  c.look = r.look;
+  c.personality = r.personality;
+  c.patience = c.maxPatience = PATIENCE[r.personality] + 1;
+  c.regular = r.name;
+  c.backstory = undefined;
+  c.ask = Math.max(1, Math.round(c.ask * 0.92)); // a friend's price
+  r.lastNight = s.night;
+  return c;
+}
+
 export function makeRequest(s: GameState, rng: RNG, preferOwned = true): BuyRequest {
   const owned = s.inventory.filter((i) => !ITEM_MAP[i.def].storyOnly && !s.vitrine.includes(i.uid));
   const r = rng.next();
@@ -148,7 +172,7 @@ export function makeRequest(s: GameState, rng: RNG, preferOwned = true): BuyRequ
     const good = it.revealed.filter((t) => TRAITS[t].good !== false);
     if (good.length && rng.chance(0.5)) {
       const t = rng.pick(good);
-      return { kind: 'trait', value: t, label: `「${TRAITS[t].name}」이(가) 있는 물건`, budget: 0, mult: t === 'cursed' ? 4 : 1.7 };
+      return { kind: 'trait', value: t, label: `「${TRAITS[t].name}」이 깃든 물건`, budget: 0, mult: t === 'cursed' ? 4 : 1.7 };
     }
     return { kind: 'cat', value: d.cat, label: `${CAT_NAMES[d.cat]} 종류`, budget: 0, mult: 1.45 };
   }
@@ -158,10 +182,10 @@ export function makeRequest(s: GameState, rng: RNG, preferOwned = true): BuyRequ
   }
   if (r < 0.8) {
     const t = rng.pick(s.upgrades.bell ? ['enchanted', 'haunted', 'cursed', 'maker', 'pure', 'inscription'] : ['maker', 'pure', 'inscription', 'enchanted']);
-    return { kind: 'trait', value: t, label: `「${TRAITS[t].name}」이(가) 있는 물건`, budget: 0, mult: t === 'cursed' ? 4 : 1.7 };
+    return { kind: 'trait', value: t, label: `「${TRAITS[t].name}」이 깃든 물건`, budget: 0, mult: t === 'cursed' ? 4 : 1.7 };
   }
   const rar = rng.int(1, 2);
-  return { kind: 'rarity', value: String(rar), label: `${RARITY_NAMES[rar]} 등급 이상의 물건`, budget: 0, mult: 1.6 };
+  return { kind: 'rarity', value: String(rar), label: RARITY_PHRASE[rar], budget: 0, mult: 1.6 };
 }
 
 export function matchesRequest(it: ItemInstance, req: BuyRequest): boolean {
