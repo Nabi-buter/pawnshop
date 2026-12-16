@@ -894,6 +894,14 @@ export class App {
     };
     drawLev();
     acts.append(propose, acceptBtn, lev, back);
+    // first time the appraisal can be used at the counter, Ilse says so
+    if (!c.story && !selling && flawsToPoint(c).length && !this.s.flags.tut_point) {
+      this.s.flags.tut_point = 1;
+      setTimeout(() => this.note('찾아낸 흠은 그냥 두지 말고 손님 앞에 꺼내 놓으렴. 몰랐던 사람은 값을 내리고, 알면서 속인 사람은 얼굴이 하얘지지.'), 300);
+    } else if (!c.story && selling && virtuesToTell(c, it).length && !this.s.flags.tut_tell) {
+      this.s.flags.tut_tell = 1;
+      setTimeout(() => this.note('사는 사람은 눈에 안 보이는 가치를 반만 믿는단다. 네가 찾아낸 내력을 들려주면 값이 달라지지.'), 300);
+    }
     panel.append(meter, legend, slider, row);
     box.appendChild(panel);
     d.append(box, acts);
@@ -925,6 +933,10 @@ export class App {
         this.scene.shake = 1;
       }
       line.innerHTML = esc(r.line) + (r.tell ? `<span class="tell">${r.tell}</span>` : '');
+      if (r.tell && !this.s.flags.tut_tellbody && this.s.night >= 2) {
+        this.s.flags.tut_tellbody = 1;
+        this.note('값보다 얼굴을 보렴. 입술을 깨물면 바닥이 가깝다는 뜻이야. 물론 노련한 이들은 그것도 연기하지만.');
+      }
       box.querySelector('.dlg-name')!.innerHTML = this.speakerHtml(c);
       render();
     };
@@ -996,6 +1008,10 @@ export class App {
     list.push(btn(opened ? '물러선다' : '지나친다', () => this.say([opened ? `${c.rival}께 낙찰이오. 다음 경매에서 뵙지.` : '아쉽군. 다음 경매에서 뵙지.'], () => this.leave()), 'btn ghost'));
     const tag = `<div class="tag-card"><div class="tc-name">${displayName(it)}</div><div class="tc-row">상태 ${stars(it.condition)}</div><div class="tc-row">짐작 <b>${num(lo)}~${num(hi)}</b>냥</div><div class="tc-row dim">금고 ${num(this.s.coins)}냥</div></div>`;
     const head = note ?? (opened ? '' : `시작가는 ${coin(c.ask)}냥이오.`);
+    if (!this.s.flags.tut_auction) {
+      this.s.flags.tut_auction = 1;
+      this.note('경쟁자는 겉만 보고 값을 부른단다. 먼저 살펴보고, 속이 겉보다 나을 때만 끝까지 가렴. 손이 떨리는지도 잘 보고.');
+    }
     this.actions(`<span class="said">${head || `지금 호가는 ${coin(c.ask)}냥.`}</span>${tag}`, list);
   }
 
