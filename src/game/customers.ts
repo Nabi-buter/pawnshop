@@ -111,10 +111,12 @@ export function makeHint(it: ItemInstance, c: Customer, rng: RNG): string | unde
   return rng.pick(LINES.hints[rng.pick(candidates)]);
 }
 
-export function generateSeller(s: GameState, rng: RNG, intent: 'sell' | 'pawn' = 'sell'): Customer {
+export function generateSeller(s: GameState, rng: RNG, intent: 'sell' | 'pawn' = 'sell', minRarity = 0): Customer {
   const a = pickArchetype(s, rng);
   const personality = rng.weighted(a.personalities);
-  const def = pickItemDef(s, rng);
+  let def = pickItemDef(s, rng, minRarity ? 3 : 1);
+  for (let i = 0; i < 40 && def.rarity < minRarity; i++) def = pickItemDef(s, rng, 3);
+  if (def.rarity < minRarity) def = rng.pick(ITEMS.filter((d) => !d.storyOnly && d.rarity === minRarity));
   const it = makeItem(def.id, rng, { boost: mod(s).traitBoost, night: s.night });
   const pat = PATIENCE[personality] + (hasPassive(s, 'music_box') ? 1 : 0);
   const c: Customer = {

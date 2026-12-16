@@ -23,6 +23,7 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
   s.log = emptyLog();
   s.current = null;
   s.queue = [];
+  s.flags.omen = 0;
   // modifier
   if (s.night <= 2) s.nightMod = s.night === 2 ? 'rain' : 'calm';
   else s.nightMod = rng.weighted(NIGHT_MODS.filter((m) => m.minNight <= s.night).map((m) => [m.id, m.weight] as const));
@@ -131,6 +132,20 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
     const c = generateRegular(s, rng, r);
     s.queue.push(c);
     cards.push({ title: '문틈의 쪽지', tone: 'good', text: `문틈에 쪽지가 끼워져 있었다.\n「좋은 물건을 구했소. 오늘 밤 들르리다. — ${r.name}」` });
+  } else if (s.night >= 3 && rng.chance(0.2 + (s.sets?.includes('stars') ? 0.08 : 0))) {
+    // an omen: something precious walks in tonight, somewhere in the middle of the queue
+    const legend = s.night >= 8 && rng.chance(0.2);
+    const left = s.flags.randLeft ?? 0;
+    s.flags.omen = legend ? 4 : 3;
+    s.flags.omenAt = rng.int(1, Math.max(1, left - 2));
+    const signs = legend
+      ? ['대시계가 한 번, 있을 리 없는 열세 번째 종을 쳤다.\n오늘 밤에는 이야기 속에서나 듣던 물건이 문을 넘어올 것이다.']
+      : [
+          '등불 심지가 저 혼자 금빛으로 타오른다.\n일세는 이런 밤이면 「오늘은 귀한 게 온다」며 저울을 닦았다고 한다.',
+          '잉크가 문 쪽을 보고 앉아 꼼짝도 하지 않는다.\n고양이는 좋은 물건 냄새를 먼저 맡는다.',
+          '카운터 위 저울이 아무것도 올리지 않았는데 한 번 기울었다.\n오늘 밤 누군가 무거운 것을 들고 온다.',
+        ];
+    cards.push({ title: legend ? '열세 번째 종' : '징조', tone: 'good', text: rng.pick(signs) });
   }
   return cards;
 }
@@ -161,6 +176,14 @@ export function nextCustomer(s: GameState, rng: RNG): Customer | null {
   }
   if (randLeft <= 0) return null;
   s.flags.randLeft = randLeft - 1;
+  // the foretold visitor
+  if (s.flags.omen && randLeft - 1 <= (s.flags.omenAt ?? 0)) {
+    const c = generateSeller(s, rng, 'sell', s.flags.omen);
+    s.flags.omen = 0;
+    c.omen = true;
+    c.patience = c.maxPatience = c.maxPatience + 1;
+    return c;
+  }
   // pick type
   const sellable = s.inventory.filter((i) => !ITEM_MAP[i.def].storyOnly && !s.vitrine.includes(i.uid)).length;
   const buyChance = sellable === 0 ? 0 : Math.min(0.55, 0.25 + sellable * 0.06);

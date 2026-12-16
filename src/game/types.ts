@@ -84,6 +84,8 @@ export interface Look {
 export interface Customer {
   /** a returning regular (index into s.regulars by name) */
   regular?: string;
+  /** foretold at the start of the night: carries something precious */
+  omen?: boolean;
   /** what they said their price was (kept so the line doesn't change on every menu redraw) */
   askLine?: string;
   id: string;

@@ -318,10 +318,18 @@ export class App {
       '열쇠가 맞는 문은 골목 끝, 낮에는 보이지 않는 가게였다.\n\n자정이 되자 등불이 저절로 켜졌다.',
       '바늘 없는 대시계가 조용히 숨을 쉬고 있었다.\n\n그리고 — 문에 달린 종이 울렸다.',
     ];
+    // plays by itself; a small "skip" in the corner for anyone who has seen it
     let i = 0;
+    let timer = 0;
     const txt = el('div', 'intro-text');
-    const hint = el('div', 'intro-hint', '');
-    o.append(txt, hint);
+    const finish = () => {
+      if (!o.isConnected) return;
+      clearTimeout(timer);
+      this.popOverlay();
+      this.beginNight(false);
+    };
+    const skip = btn('건너뛴다', finish, 'btn ghost intro-skip');
+    o.append(txt, skip);
     this.pushOverlay(o);
     const show = () => {
       txt.classList.remove('in');
@@ -329,15 +337,22 @@ export class App {
       txt.textContent = pages[i];
       txt.classList.add('in');
       audio.play('paper');
+      // longer pages stay a little longer
+      timer = window.setTimeout(next, 2600 + pages[i].length * 45);
     };
-    show();
-    o.addEventListener('click', () => {
+    const next = () => {
+      if (!o.isConnected) return;
       i++;
-      if (i >= pages.length) {
-        this.popOverlay();
-        this.beginNight(false);
-      } else show();
+      if (i >= pages.length) finish();
+      else show();
+    };
+    // a click only hurries the current page along; nothing waits for it
+    o.addEventListener('click', (e) => {
+      if (skip.contains(e.target as Node)) return;
+      clearTimeout(timer);
+      next();
     });
+    show();
   }
 
   // ── night ─────────────────────────────────────────
@@ -494,6 +509,11 @@ export class App {
         this.toast('잉크가 털을 곤두세우고 하악거린다...', 'bad');
       }, 1400);
     }
+    if (c.omen)
+      setTimeout(() => {
+        audio.play('discover');
+        this.toast('등불이 한순간 금빛으로 일렁인다. 징조의 손님이다.', 'gold');
+      }, 900);
     setTimeout(() => this.greet(), 450);
   }
 
@@ -503,7 +523,7 @@ export class App {
     const show = !hide && (G.hasPassive(this.s, 'crystal_ball') || c.intent !== 'story');
     const p = PERSONALITY_INFO[c.personality];
     const pat = c.intent === 'story' || c.intent === 'tithe' || c.intent === 'redeem' ? '' : `<span class="patience" title="인내심">${'<i class="on"></i>'.repeat(Math.max(0, c.patience))}${'<i></i>'.repeat(Math.max(0, c.maxPatience - c.patience))}</span>`;
-    return `<span class="nm">${esc(c.name)}</span><span class="ttl">${esc(c.title)}</span>${c.regular ? '<span class="pers reg" title="이 가게를 믿고 다시 찾아온 손님">단골</span>' : ''}${show && c.intent !== 'tithe' ? `<span class="pers" title="${p.desc}">${p.name}</span>` : hide ? '<span class="pers">?</span>' : ''}${pat}`;
+    return `<span class="nm">${esc(c.name)}</span><span class="ttl">${esc(c.title)}</span>${c.regular ? '<span class="pers reg" title="이 가게를 믿고 다시 찾아온 손님">단골</span>' : ''}${c.omen ? '<span class="pers reg" title="밤이 시작될 때 예고된 손님">징조</span>' : ''}${show && c.intent !== 'tithe' ? `<span class="pers" title="${p.desc}">${p.name}</span>` : hide ? '<span class="pers">?</span>' : ''}${pat}`;
   }
 
   say(lines: string[], then: () => void, opts: { narr?: boolean } = {}) {
