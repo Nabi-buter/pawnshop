@@ -1325,7 +1325,7 @@ export class App {
     const o = el('div', 'overlay');
     const p = el('div', 'panel letters');
     const head = el('div', 'panel-head');
-    head.innerHTML = `<div class="ph-title">일세의 편지</div><div class="ph-sub dim">${LETTERS.length}통 가운데 ${s.letters.length}통. 나머지는 어느 물건 속에 숨어 있을 것이다.</div>`;
+    head.innerHTML = `<div class="ph-title">일세의 편지</div><div class="ph-sub dim">${LETTERS.length}통 가운데 ${s.letters.length}통. 나머지는 어느 물건 속에 숨어 있거나, 아직 때가 되지 않았을 것이다.</div>`;
     head.appendChild(btn('닫기', () => this.popOverlay(), 'btn ghost sm'));
     p.appendChild(head);
     const list = el('div', 'letter-list');

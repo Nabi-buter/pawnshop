@@ -164,7 +164,16 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
   const t = tierOf(s);
   if (t > (s.flags.repTier ?? 0)) {
     s.flags.repTier = t;
-    cards.unshift({ title: '새로 붙은 이름', tone: 'good', text: `요즘 골목에서는 이 가게를 ${j(`「${REP_TIERS[t].name}」`, '이라/라')}고 부른다.\n\n${REP_TIERS[t].perks.join('\n')}` });
+    let extra = '';
+    if (t >= 4 && !s.letters.includes('l9')) {
+      s.letters.push('l9');
+      extra += '\n\n카운터 밑에서 일세의 편지 한 통이 나왔다.';
+    }
+    if (t >= 5 && !s.letters.includes('l10')) {
+      s.letters.push('l10');
+      extra += '\n\n모르가 말없이 봉인된 편지 한 통을 카운터에 두고 갔다.';
+    }
+    cards.unshift({ title: '새로 붙은 이름', tone: 'good', text: `요즘 골목에서는 이 가게를 ${j(`「${REP_TIERS[t].name}」`, '이라/라')}고 부른다.\n\n${REP_TIERS[t].perks.join('\n')}${extra}` });
   }
   return cards;
 }
@@ -363,7 +372,7 @@ export function reportStolen(s: GameState): string[] {
   return ['야경대에 신고했다. 손님은 혼비백산 달아났다.', '포상금 25냥, 명성 +3'];
 }
 
-const STORY_LETTERS = ['l7'];
+const STORY_LETTERS = ['l7', 'l9', 'l10'];
 export function openPayload(s: GameState, it: ItemInstance, rng: RNG): { title: string; text: string; letter?: string } | null {
   if (!it.payload || it.payloadTaken) return null;
   it.payloadTaken = true;
