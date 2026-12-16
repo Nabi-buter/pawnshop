@@ -105,6 +105,7 @@ export const NAMED_LOOKS: Record<string, Look> = {
   kallix: { species: 'fox', skin: 'fox', cloak: 'plum', trim: 'gold', hat: 'top', hair: '', eyes: 'sleepy', eyeColor: 'gold', extra: ['monocle'], height: 2, width: 0 },
   vey: { species: 'human', skin: 'pale', cloak: 'red', trim: 'black', hat: 'none', hair: 'black', eyes: 'glow', eyeColor: 'ruby', extra: ['collar', 'earring'], height: 2, width: -1 },
   osric: { species: 'knight', skin: 'iron', cloak: 'blue', trim: 'gold', hat: 'none', hair: '', eyes: 'glow', eyeColor: 'moon', extra: [], height: 4, width: 4 },
+  grey: { species: 'crow', skin: 'black', cloak: 'black', trim: 'gold', hat: 'top', hair: '', eyes: 'glow', eyeColor: 'gold', extra: ['monocle', 'collar'], height: 1, width: 0 },
   ilse: { species: 'ghost', skin: 'pale', cloak: 'moon', trim: 'pale', hat: 'none', hair: 'silver', eyes: 'sleepy', eyeColor: 'moon', extra: ['scarf'], height: -2, width: -2 },
 };
 

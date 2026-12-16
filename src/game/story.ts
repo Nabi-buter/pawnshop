@@ -51,7 +51,15 @@ const base = (s: GameState, o: Partial<Customer> & Pick<Customer, 'name' | 'titl
 });
 
 export const titheDue = (s: GameState) => s.night % TITHE_EVERY === 0;
-export const titheAmount = (s: GameState) => Math.round(TITHE(s.night / TITHE_EVERY) * (1 + 0.25 * s.titheMissed));
+export const titheBase = (s: GameState) => Math.round(TITHE(Math.ceil(s.night / TITHE_EVERY)) * (1 + 0.25 * s.titheMissed));
+/** a thriving shop burns more oil: on tithe nights Mor also takes a share of what the till held at midnight */
+export const titheShare = (s: GameState) => s.flags['tithe_share_' + s.night] ?? 0;
+export const titheAmount = (s: GameState) => titheBase(s) + titheShare(s);
+export function fixTitheShare(s: GameState) {
+  if (s.night % TITHE_EVERY !== 0) return;
+  const b = titheBase(s);
+  s.flags['tithe_share_' + s.night] = Math.round((0.25 * Math.max(0, s.coins - b * 1.5)) / 10) * 10;
+}
 
 const MOR_LINES = [
   ['...등불 기름값이다.', '일세는 늘 차를 내왔지. 마시지는 못했지만.'],
@@ -178,7 +186,8 @@ export const BEATS: Beat[] = [
     make: (s) => base(s, { name: '모르', title: '등불 기름 징수인', intent: 'tithe', personality: 'shrewd', look: NAMED_LOOKS.mor, named: 'mor' }),
     intro: (s) => {
       const n = Math.min(MOR_LINES.length - 1, Math.floor(s.night / TITHE_EVERY) - 1);
-      return [...MOR_LINES[n], `${titheAmount(s).toLocaleString('ko-KR')}냥.`];
+      const share = titheShare(s);
+      return [...MOR_LINES[n], share ? `기름 ${titheBase(s).toLocaleString('ko-KR')}냥. 그리고 불이 밝은 가게는 기름도 많이 먹는 법이지. ${share.toLocaleString('ko-KR')}냥 더.` : `${titheAmount(s).toLocaleString('ko-KR')}냥.`];
     },
     choices: (s) => {
       const amt = titheAmount(s);

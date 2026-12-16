@@ -3,7 +3,9 @@
 import { RNG } from '../src/engine/rng';
 import * as G from '../src/game/state';
 import { startNight, nextCustomer, buyFrom, pawnFrom, sellTo, endNight, redeem, deliver } from '../src/game/night';
-import { haggleSell, haggleBuy, priceBuyer, matchesRequest } from '../src/game/customers';
+import { haggleSell, haggleBuy, priceBuyer, matchesRequest, flawsToPoint, pointFlaw, virtuesToTell, tellVirtue } from '../src/game/customers';
+import { placeBid, bidStep } from '../src/game/auction';
+import { acquire } from '../src/game/night';
 import { BEAT_MAP } from '../src/game/story';
 import type { GameState } from '../src/game/types';
 import { knownRange, certifiedValue, ownedTools } from '../src/game/valuation';
@@ -23,6 +25,12 @@ function appraise(s: any, it: any) {
 }
 
 const results: any[] = [];
+const curve: Record<number, number[]> = {};
+const repCurve: Record<number, number[]> = {};
+let auctions = 0, won = 0;
+const F: Record<string, number> = {};
+const add = (s: any, k: string, v: number) => { if (s.night >= 20) F[k] = (F[k] ?? 0) + v; };
+const NOLEV = !!process.env.NOLEV;
 for (let run = 0; run < RUNS; run++) {
   const rng = new RNG(1000 + run);
   const s = G.newGame();
@@ -38,6 +46,7 @@ for (let run = 0; run < RUNS; run++) {
         const target = certifiedValue(c.item!) * 0.9;
         if (c.ask > s.coins * 0.8 && c.floor > s.coins * 0.8) continue;
         if (c.intent === 'sell' && s.inventory.length >= G.capacity(s)) continue;
+        if (!NOLEV) for (const f of flawsToPoint(c)) pointFlaw(c, f, rng);
         let offer = Math.min(target * 0.65, c.ask);
         for (let k = 0; k < 6; k++) {
           offer = Math.min(offer, s.coins);
@@ -46,7 +55,7 @@ for (let run = 0; run < RUNS; run++) {
           s.minute += 3;
           if (r.kind === 'accept') {
             if (c.intent === 'pawn') pawnFrom(s, c, r.price, rng);
-            else buyFrom(s, c, r.price, r.generous);
+            else { add(s, 'buys', r.price); buyFrom(s, c, r.price, r.generous); }
             BEAT_MAP[c.story!]?.onDeal?.(s, r.price);
             break;
           }
@@ -59,12 +68,23 @@ for (let run = 0; run < RUNS; run++) {
         if (!cands.length) continue;
         const it = cands.find((i) => matchesRequest(i, c.want!)) ?? cands[0];
         priceBuyer(c, it, s, rng);
+        if (!NOLEV) for (const v of virtuesToTell(c, it)) tellVirtue(c, it, v, rng);
         let ask = c.floor * 1.1;
         for (let k = 0; k < 6; k++) {
           const r = haggleBuy(c, ask, rng);
-          if (r.kind === 'accept') { sellTo(s, c, it, r.price, rng); break; }
+          if (r.kind === 'accept') { add(s, 'sales', r.price); add(s, 'salesProfit', r.price - it.paid); sellTo(s, c, it, r.price, rng); break; }
           if (r.kind === 'leave') break;
           ask = Math.max(r.price, ask * 0.92);
+        }
+      } else if (c.intent === 'auction') {
+        auctions++;
+        appraise(s, c.item!);
+        const limit = Math.min(certifiedValue(c.item!) * 0.85, s.coins - 100);
+        let b = c.ask;
+        while (b <= limit) {
+          const r = placeBid(c, b, rng);
+          if (r.won) { add(s, 'auction', r.price); s.coins -= r.price; s.log.spent += r.price; acquire(s, c.item!, r.price); won++; break; }
+          b = r.price + bidStep(r.price);
         }
       } else if (c.intent === 'redeem') redeem(s, c);
       else {
@@ -73,15 +93,16 @@ for (let run = 0; run < RUNS; run++) {
         if (pick) { const o = pick.run(s, rng); for (const r of o.rewards ?? []) if (r.kind === 'hand') s.flags['hand_' + r.id] = 1; else if (r.kind === 'item') s.inventory.push(r.item); }
         if (s.ended) { over = s.ended + '@' + s.night; break; }
       }
-      for (const com of [...s.commissions]) { const it = s.inventory.find((i) => matchesRequest(i, com.req)); if (it) deliver(s, com, it); }
+      for (const com of [...s.commissions]) { const it = s.inventory.find((i) => matchesRequest(i, com.req)); if (it) { add(s, 'commission', com.reward); deliver(s, com, it); } }
     }
     if (s.night % 5 === 0 && !over) {
       const ch = BEAT_MAP.tithe.choices!(s);
       const pick = ch.find((x) => x.label.startsWith('기름값') && !x.disabled) ?? ch[ch.length - 1];
-      pick.run(s, rng);
+      add(s, 'tithe', s.coins); pick.run(s, rng); add(s, 'tithe', -s.coins);
       if (s.ended) over = s.ended + '@' + s.night;
     }
     if (process.env.V && run === Number(process.env.V)) console.log('night', s.night, 'coins', s.coins, 'bought', s.log.bought, 'sold', s.log.sold, 'earned', s.log.earned, 'spent', s.log.spent, 'inv', s.inventory.length, 'served', s.log.served, 'min', s.minute);
+    (curve[s.night] ??= []).push(s.coins); (repCurve[s.night] ??= []).push(s.rep);
     endNight(s, rng);
     // buy affordable upgrades, keeping a reserve for the tithe
     for (const u of UPGRADES) {
@@ -95,3 +116,8 @@ for (let run = 0; run < RUNS; run++) {
 console.table(results);
 const avg = (k: string) => (results.reduce((a, r) => a + r[k], 0) / results.length).toFixed(0);
 console.log('avg coins', avg('coins'), 'rep', avg('rep'), 'ups', avg('ups'), 'hands', avg('hands'), 'gameovers', results.filter((r) => r.over).length);
+const cp = Object.keys(curve).map(Number).filter((n) => n % 5 === 0 || n === 1);
+console.log('coins by night', cp.map((n) => `${n}:${Math.round(curve[n].reduce((a, b) => a + b, 0) / curve[n].length)}`).join('  '));
+console.log('rep by night  ', cp.map((n) => `${n}:${Math.round(repCurve[n].reduce((a, b) => a + b, 0) / repCurve[n].length)}`).join('  '));
+console.log('auctions', auctions, 'won', won);
+console.log('flows night>=20 (per run)', Object.entries(F).map(([k, v]) => k + ' ' + Math.round(v / RUNS)).join(', '));

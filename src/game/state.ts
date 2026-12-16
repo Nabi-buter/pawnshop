@@ -1,3 +1,4 @@
+import { REP_TIERS, repTier } from './rep';
 import type { GameState, ItemInstance } from './types';
 import { ITEM_MAP } from '../data/items';
 
@@ -137,18 +138,8 @@ export function lensRadius(s: GameState) {
   return 4.5 + lv(s, 'polish') * 1.2;
 }
 
-export const REP_TITLES: [number, string][] = [
-  [0, '이름 없는 전당포'],
-  [5, '동네 전당포'],
-  [15, '골목의 명소'],
-  [30, '밤거리의 소문'],
-  [50, '자정의 전설'],
-  [80, '새벽의 수호자'],
-];
 export function repTitle(rep: number) {
-  let t = REP_TITLES[0][1];
-  for (const [r, n] of REP_TITLES) if (rep >= r) t = n;
-  return t;
+  return REP_TIERS[repTier(rep)].name;
 }
 
 export function clockStr(minute: number) {

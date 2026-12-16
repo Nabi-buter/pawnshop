@@ -63,7 +63,7 @@ export type Payload =
   | { kind: 'letter'; id: string }
   | { kind: 'gem'; value: number };
 
-export type CustomerIntent = 'sell' | 'pawn' | 'buy' | 'redeem' | 'story' | 'tithe';
+export type CustomerIntent = 'sell' | 'pawn' | 'buy' | 'redeem' | 'story' | 'tithe' | 'auction';
 
 export type Personality = 'naive' | 'shrewd' | 'desperate' | 'liar' | 'chatty' | 'impatient' | 'gentle' | 'greedy';
 
@@ -86,6 +86,15 @@ export interface Customer {
   regular?: string;
   /** foretold at the start of the night: carries something precious */
   omen?: boolean;
+  /** haggling memory */
+  lastOffer?: number;
+  /** flaws already laid on the counter (sellers) */
+  pointed?: string[];
+  /** virtues already explained (buyers) and how much they still doubt them */
+  told?: string[];
+  doubt?: number;
+  /** auction: the rival bidder's name */
+  rival?: string;
   /** what they said their price was (kept so the line doesn't change on every menu redraw) */
   askLine?: string;
   id: string;
@@ -150,6 +159,8 @@ export interface NightLog {
   rep: number;
   served: number;
   events: string[];
+  /** sales per category tonight: the same kind of thing gets harder to sell */
+  soldCat?: Record<string, number>;
 }
 
 export interface GameState {

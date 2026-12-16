@@ -22,6 +22,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'teapot', group: '편의', name: '구리 찻주전자', desc: ['손님에게 차를 한 잔 내온다. 조급한 손님도 조금은 느긋해진다.'], cost: [120], rep: [0] },
   { id: 'cat', group: '편의', name: '고양이 방석', desc: ['검은 고양이 "잉크"가 눌러앉는다. 저주받은 물건에 털을 곤두세우고, 가끔 선물을 물어 온다.'], cost: [90], rep: [0] },
   { id: 'spring', group: '편의', name: '시계 태엽', desc: ['밤이 30분 길어진다.', '밤이 30분 더 길어진다.'], cost: [300, 800], rep: [6, 22] },
+  { id: 'parlor', group: '가게', name: '응접실', desc: ['카운터 옆에 소파와 난로를 들인다. 기다려 주는 손님이 생겨 밤마다 한 명 더 찾아온다.', '벽난로에 불을 넣고 융단을 깐다. 밤마다 한 명 더.'], cost: [1800, 4200], rep: [40, 65] },
   { id: 'chimes', group: '편의', name: '유리 풍경', desc: ['맑은 소리가 기묘한 손님들을 부른다. 특별한 손님이 더 일찍 찾아온다.'], cost: [350], rep: [10] },
 ];
 export const UPGRADE_MAP = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));

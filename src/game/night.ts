@@ -7,7 +7,9 @@ import { LETTERS } from '../data/world';
 import type { Commission, Customer, GameState, ItemInstance, Pawn } from './types';
 import { emptyLog, hasPassive, lv, nightEnd, capacity, codexRecord, pawnSlots } from './state';
 import { generateBuyer, generateSeller, generateRegular, makeRequest, mod, custId } from './customers';
-import { beatsForNight, BEAT_MAP } from './story';
+import { beatsForNight, BEAT_MAP, fixTitheShare } from './story';
+import { auctionsOpen, scrutiny, tierOf, REP_TIERS } from './rep';
+import { makeAuction } from './auction';
 import { certifiedValue, makeItem, trueValue, apparentValue } from './valuation';
 
 export interface NightCard {
@@ -35,6 +37,8 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
     s.market = { hot: cats[0], cold: cats[1] };
   }
 
+  fixTitheShare(s);
+
   // story beats
   const beats = beatsForNight(s);
   const first: Customer[] = [];
@@ -43,6 +47,13 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
     const c = b.make(s, rng);
     c.story = b.id;
     (b.first ? first : later).push(c);
+  }
+  // the midnight auction comes to a shop with a name
+  let auction = false;
+  if (auctionsOpen(s) && s.night >= 6 && s.night - (s.flags.lastAuction ?? 0) >= 2 && rng.chance(0.55)) {
+    s.flags.lastAuction = s.night;
+    later.push(makeAuction(s, rng));
+    auction = true;
   }
   // pawn redemptions due tonight
   for (const p of s.pawns.filter((p) => p.dueNight === s.night && p.willReturn)) {
@@ -53,7 +64,7 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
   }
   s.queue = [...first, ...rng.shuffle(later)];
   // tutorial night is short and focused
-  s.flags.randLeft = s.night === 1 ? 4 : Math.max(3, 8 + (m.customers ?? 0) + Math.min(2, Math.floor(s.rep / 25)));
+  s.flags.randLeft = s.night === 1 ? 4 : Math.max(3, 8 + (m.customers ?? 0) + Math.min(2, Math.floor(s.rep / 25)) + lv(s, 'parlor'));
   s.flags.firstFixed = first.length;
 
   // ── start-of-night events
@@ -147,6 +158,14 @@ export function startNight(s: GameState, rng: RNG): NightCard[] {
         ];
     cards.push({ title: legend ? '열세 번째 종' : '징조', tone: 'good', text: rng.pick(signs) });
   }
+  if (auction)
+    cards.push({ title: '경매 초대장', tone: 'good', text: '금박 깃털 문장이 찍힌 검은 봉투가 와 있었다.\n「오늘 밤 자정 경매인 그레이가 귀하의 가게에 들릅니다. 물건은 직접 보시고 판단하시길.」' });
+  // the street has a new name for the shop
+  const t = tierOf(s);
+  if (t > (s.flags.repTier ?? 0)) {
+    s.flags.repTier = t;
+    cards.unshift({ title: '새로 붙은 이름', tone: 'good', text: `요즘 골목에서는 이 가게를 ${j(`「${REP_TIERS[t].name}」`, '이라/라')}고 부른다.\n\n${REP_TIERS[t].perks.join('\n')}` });
+  }
   return cards;
 }
 
@@ -231,9 +250,12 @@ export function restore(s: GameState, it: ItemInstance): string {
 }
 
 /** Rep effect of buying from a seller at a price */
-export function fairnessRep(c: Customer, price: number): number {
+export function fairnessRep(c: Customer, price: number, s?: GameState): number {
   const tv = trueValue(c.item!);
   let r = 0;
+  // a shop with a name gets talked about when it fleeces honest folk
+  const sc = s ? scrutiny(s) : 0;
+  if (sc && price < tv * 0.45 && !['shrewd', 'greedy', 'liar'].includes(c.personality)) r -= sc;
   if (price >= tv * 0.85 && (c.personality === 'desperate' || c.personality === 'gentle' || c.personality === 'naive')) r += 2;
   else if (price >= tv * 0.85) r += 1;
   if (price < tv * 0.35 && c.personality === 'desperate') r -= 2;
@@ -248,7 +270,7 @@ export function buyFrom(s: GameState, c: Customer, price: number, generous: bool
   s.log.bought++;
   s.stats.deals++;
   acquire(s, it, price);
-  let rep = fairnessRep(c, price) + (generous ? 1 : 0);
+  let rep = fairnessRep(c, price, s) + (generous ? 1 : 0);
   if (rep > 0 && hasPassive(s, 'pearl')) rep += 1;
   s.rep = Math.max(0, s.rep + rep);
   s.log.rep += rep;
@@ -261,7 +283,7 @@ export function buyFrom(s: GameState, c: Customer, price: number, generous: bool
     if (r) r.fond++;
     else if (s.regulars.length < 8) s.regulars.push({ name: c.name, title: c.title, look: c.look, personality: c.personality, fond: 1, lastNight: s.night });
   }
-  if (rep < 0) out.push(`명성 ${rep}`);
+  if (rep < 0) out.push(scrutiny(s) && price < trueValue(it) * 0.45 ? `헐값에 사들였다는 말이 골목에 돈다. 명성 ${rep}` : `명성 ${rep}`);
   return out;
 }
 
@@ -310,6 +332,8 @@ export function sellTo(s: GameState, c: Customer, it: ItemInstance, price: numbe
   s.coins += price;
   s.log.earned += price;
   s.log.sold++;
+  const cat = ITEM_MAP[it.def].cat;
+  (s.log.soldCat ??= {})[cat] = (s.log.soldCat[cat] ?? 0) + 1;
   s.stats.deals++;
   s.stats.totalEarned += Math.max(0, price - it.paid);
   const e = s.codex[it.def];
@@ -371,13 +395,16 @@ export function refreshCommissions(s: GameState, rng: RNG) {
   let guard = 0;
   while (s.commissions.filter((c) => c.id !== 'osric').length < max && guard++ < 5 && s.night >= 2) {
     const req = makeRequest(s, rng, false);
-    const typical = 90 * (1 + s.night * 0.12) * (req.kind === 'rarity' ? 2 + Number(req.value) : 1);
+    // paid against what such a thing is actually worth, not against the calendar
+    const RAR_AVG = [32, 113, 355, 917, 3500];
+    const street = 110 + 14 * Math.min(s.night, 20);
+    const typical = req.kind === 'rarity' ? RAR_AVG[Number(req.value)] * 1.15 : req.kind === 'trait' ? street * 1.5 : street;
     const c: Commission = {
       id: 'k' + rng.int(1, 1e9),
       patron: s.flags.vey_patron && rng.chance(0.4) ? '베이 백작부인' : rng.pick(PATRONS),
       text: rng.pick(['급히 구하고 있소.', '수집품 목록에 빈 자리가 있어서요.', '선물할 물건을 찾고 있어요.', '연구에 필요하다.', '이유는 묻지 마시오.']),
       req,
-      reward: Math.round(typical * rng.range(1.6, 2.4) / 5) * 5,
+      reward: Math.round((typical * rng.range(1.2, 1.6)) / 5) * 5,
       rep: 2 + (req.kind === 'rarity' ? 1 : 0),
       expires: s.night + rng.int(3, 6),
     };

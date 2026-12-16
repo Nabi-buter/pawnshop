@@ -16,9 +16,11 @@ import { UPGRADES, LETTERS, NIGHT_MODS, TITHE_EVERY } from '../data/world';
 import type { Customer, GameState, ItemInstance, Commission } from '../game/types';
 import * as G from '../game/state';
 import { knownRange, certifiedValue, trueValue, displayName, COND_NAMES, makeItem } from '../game/valuation';
-import { haggleSell, haggleBuy, priceBuyer, matchesRequest, mod, HaggleResult, pickItemDef } from '../game/customers';
+import { haggleSell, haggleBuy, priceBuyer, matchesRequest, mod, HaggleResult, pickItemDef, flawsToPoint, virtuesToTell, pointFlaw, tellVirtue } from '../game/customers';
+import { bidStep, placeBid } from '../game/auction';
+import { REP_TIERS, nextTier, tierOf } from '../game/rep';
 import { startNight, nextCustomer, buyFrom, pawnFrom, redeem, sellTo, reportStolen, openPayload, deliver, endNight, NightCard, refreshCommissions, acquire } from '../game/night';
-import { BEAT_MAP, Outcome, Reward, Choice, titheAmount, titheDue } from '../game/story';
+import { BEAT_MAP, Outcome, Reward, Choice, titheAmount, titheDue, titheShare } from '../game/story';
 import { COLLECTIONS, checkSets, setHas, setProgress } from '../data/sets';
 import { canRestore, restore, restoreCost, restoreCap } from '../game/night';
 import { j, nightName, num } from '../engine/ko';
@@ -371,7 +373,7 @@ export class App {
     this.scene.setCustomer(null);
     this.scene.putItem(null);
     const banner = el('div', 'overlay night-banner');
-    banner.innerHTML = `<div class="nb-night">${nightName(this.s.night)}</div><div class="nb-mod">${m.name}</div><div class="nb-desc">${m.desc}</div>${this.s.market?.hot ? `<div class="nb-market">골목에 도는 소문으로는 <span class="up">${CAT_NAMES[this.s.market.hot]}</span> 값이 오르고, <span class="down">${j(CAT_NAMES[this.s.market.cold], '은/는')}</span> 찾는 이가 없다고 한다.</div>` : ''}${this.s.night % TITHE_EVERY === 0 ? `<div class="nb-tithe">오늘 새벽에는 등불 징수인이 기름값 ${num(titheAmount(this.s))}냥을 받으러 온다.</div>` : ''}`;
+    banner.innerHTML = `<div class="nb-night">${nightName(this.s.night)}</div><div class="nb-mod">${m.name}</div><div class="nb-desc">${m.desc}</div>${this.s.market?.hot ? `<div class="nb-market">골목에 도는 소문으로는 <span class="up">${CAT_NAMES[this.s.market.hot]}</span> 값이 오르고, <span class="down">${j(CAT_NAMES[this.s.market.cold], '은/는')}</span> 찾는 이가 없다고 한다.</div>` : ''}${this.s.night % TITHE_EVERY === 0 ? `<div class="nb-tithe">${titheShare(this.s) ? `오늘 새벽에는 등불 징수인이 온다. 기름값에 금고가 넉넉한 만큼을 얹어, 모두 ${num(titheAmount(this.s))}냥.` : `오늘 새벽에는 등불 징수인이 기름값 ${num(titheAmount(this.s))}냥을 받으러 온다.`}</div>` : ''}`;
     this.pushOverlay(banner);
     audio.play('clock');
     const go = () => {
@@ -522,8 +524,8 @@ export class App {
     const hide = mod(this.s).hidePersonality && !G.hasPassive(this.s, 'crystal_ball');
     const show = !hide && (G.hasPassive(this.s, 'crystal_ball') || c.intent !== 'story');
     const p = PERSONALITY_INFO[c.personality];
-    const pat = c.intent === 'story' || c.intent === 'tithe' || c.intent === 'redeem' ? '' : `<span class="patience" title="인내심">${'<i class="on"></i>'.repeat(Math.max(0, c.patience))}${'<i></i>'.repeat(Math.max(0, c.maxPatience - c.patience))}</span>`;
-    return `<span class="nm">${esc(c.name)}</span><span class="ttl">${esc(c.title)}</span>${c.regular ? '<span class="pers reg" title="이 가게를 믿고 다시 찾아온 손님">단골</span>' : ''}${c.omen ? '<span class="pers reg" title="밤이 시작될 때 예고된 손님">징조</span>' : ''}${show && c.intent !== 'tithe' ? `<span class="pers" title="${p.desc}">${p.name}</span>` : hide ? '<span class="pers">?</span>' : ''}${pat}`;
+    const pat = c.intent === 'story' || c.intent === 'tithe' || c.intent === 'redeem' || c.intent === 'auction' ? '' : `<span class="patience" title="인내심">${'<i class="on"></i>'.repeat(Math.max(0, c.patience))}${'<i></i>'.repeat(Math.max(0, c.maxPatience - c.patience))}</span>`;
+    return `<span class="nm">${esc(c.name)}</span><span class="ttl">${esc(c.title)}</span>${c.regular ? '<span class="pers reg" title="이 가게를 믿고 다시 찾아온 손님">단골</span>' : ''}${c.omen ? '<span class="pers reg" title="밤이 시작될 때 예고된 손님">징조</span>' : ''}${show && c.intent !== 'tithe' && c.intent !== 'auction' ? `<span class="pers" title="${p.desc}">${p.name}</span>` : hide ? '<span class="pers">?</span>' : ''}${pat}`;
   }
 
   say(lines: string[], then: () => void, opts: { narr?: boolean } = {}) {
@@ -581,10 +583,11 @@ export class App {
     if (beat) lines = beat.intro(this.s);
     else if (c.intent === 'buy') lines = [this.rng.pick(LINES.greetBuy), `${j(c.want!.label, '을/를')} 찾고 있어요.`];
     else if (c.intent === 'redeem') lines = ['약속대로 왔어요. 맡겼던 물건을 찾으러요.'];
+    else if (c.intent === 'auction') lines = ['자정 경매에 오신 걸 환영하오. 오늘 밤 올릴 물건은 하나뿐이오.', `${c.rival}께서도 이 물건에 눈독을 들이고 계시다는군.`, '경매가 열리기 전에 얼마든지 살펴보셔도 좋소. 물건 보는 눈도 실력이니.'];
     else if (c.regular) lines = [this.rng.pick(LINES.greetRegular)];
     else if (c.intent === 'pawn') lines = [this.rng.pick(LINES.greetPawn)];
     else lines = [this.rng.pick(LINES.greetSell[c.personality])];
-    if (c.item && !beat) {
+    if (c.item && !beat && c.intent !== 'auction') {
       if (c.backstory) lines.push(c.backstory);
       if (c.hint) lines.push(c.hint);
     }
@@ -603,7 +606,7 @@ export class App {
     const beat = c.story ? BEAT_MAP[c.story] : undefined;
     const list: HTMLElement[] = [];
     const tea = () => {
-      if (G.lv(this.s, 'teapot') && !this.teaServed && c.intent !== 'tithe' && c.intent !== 'story' && c.intent !== 'redeem')
+      if (G.lv(this.s, 'teapot') && !this.teaServed && c.intent !== 'tithe' && c.intent !== 'story' && c.intent !== 'redeem' && c.intent !== 'auction')
         list.push(
           btn('차를 내온다', () => {
             this.teaServed = true;
@@ -647,6 +650,7 @@ export class App {
       this.actions(`<b class="want">${j(c.want!.label, '을/를')}</b> 찾는다.`, list);
       return;
     }
+    if (c.intent === 'auction') return this.auctionMenu();
     // sell / pawn
     const it = c.item!;
     const [lo, hi] = knownRange(it);
@@ -740,7 +744,7 @@ export class App {
     const c = this.cur;
     this.dialog.classList.add('dim');
     this.appraisal = new Appraisal(this.overlays, this.s, it, {
-      context: withCustomer && c ? `손님이 부른 값 <b>${num(c.ask)}냥</b>${c.intent === 'pawn' ? ' (빌려 달라는 돈)' : ''}` : it.paid ? `내가 치른 값 ${num(it.paid)}냥` : '',
+      context: withCustomer && c && c.intent === 'auction' ? `경매 시작가 <b>${num(c.ask)}냥</b>` : withCustomer && c ? `손님이 부른 값 <b>${num(c.ask)}냥</b>${c.intent === 'pawn' ? ' (빌려 달라는 돈)' : ''}` : it.paid ? `내가 치른 값 ${num(it.paid)}냥` : '',
       onTime: (m) => {
         if (m <= 0) return;
         this.addMinutes(m);
@@ -851,7 +855,45 @@ export class App {
     const acceptBtn = btn('손님 값에 응한다', () => finish(c.ask, false), 'btn', { sub: `${num(c.ask)}냥` });
     const back = btn('물러선다', () => (selling ? this.menu() : this.menu()), 'btn ghost');
     const acts = el('div', 'dlg-acts');
-    acts.append(propose, acceptBtn, back);
+    // what the appraisal buys you at the counter: name the flaw, or tell the story
+    const lev = el('span', 'lev');
+    const drawLev = () => {
+      lev.innerHTML = '';
+      if (c.story) return;
+      if (!selling) {
+        const f = flawsToPoint(c)[0];
+        if (f)
+          lev.appendChild(
+            btn('흠을 짚는다', () => {
+              this.addMinutes(2);
+              const r = pointFlaw(c, f, this.rng);
+              this.scene.expr(c.personality === 'shrewd' ? 'neutral' : 'sad', 2);
+              audio.play('paper');
+              line.innerHTML = `${esc(r.line)}<span class="tell">${r.drop > 0 ? `부르는 값이 ${num(r.drop)}냥 내려갔다.` : '값은 그대로다.'}</span>`;
+              box.querySelector('.dlg-name')!.innerHTML = this.speakerHtml(c);
+              offer = Math.min(offer, c.ask);
+              drawLev();
+              render();
+            }, 'btn', { sub: TRAITS[f].name }),
+          );
+      } else {
+        const v = virtuesToTell(c, it)[0];
+        if (v)
+          lev.appendChild(
+            btn('내력을 들려준다', () => {
+              this.addMinutes(2);
+              const r = tellVirtue(c, it, v, this.rng);
+              this.scene.expr('happy', 2);
+              audio.play('paper');
+              line.innerHTML = `${esc(r.line)}<span class="tell">${r.rise > 0 ? '눈빛이 달라졌다. 더 낼 생각이 있어 보인다.' : '고개를 끄덕일 뿐이다.'}</span>`;
+              drawLev();
+              render();
+            }, 'btn', { sub: TRAITS[v].name }),
+          );
+      }
+    };
+    drawLev();
+    acts.append(propose, acceptBtn, lev, back);
     panel.append(meter, legend, slider, row);
     box.appendChild(panel);
     d.append(box, acts);
@@ -882,7 +924,7 @@ export class App {
         audio.play('bad');
         this.scene.shake = 1;
       }
-      line.textContent = r.line;
+      line.innerHTML = esc(r.line) + (r.tell ? `<span class="tell">${r.tell}</span>` : '');
       box.querySelector('.dlg-name')!.innerHTML = this.speakerHtml(c);
       render();
     };
@@ -915,6 +957,46 @@ export class App {
       this.save();
       this.say(lines, () => this.leave(false, true));
     };
+  }
+
+  auctionMenu(note?: string) {
+    const c = this.cur!;
+    const it = c.item!;
+    const [lo, hi] = knownRange(it);
+    const opened = !!c.lastOffer;
+    const step = bidStep(c.ask);
+    const list: HTMLElement[] = [];
+    if (!opened) list.push(btn('살펴본다', () => this.openAppraisal(it, true), 'btn'));
+    const bid = (b: number) => () => {
+      this.addMinutes(2);
+      c.lastOffer = b;
+      const r = placeBid(c, b, this.rng);
+      audio.play('stamp');
+      if (r.won) {
+        this.s.coins -= r.price;
+        this.s.log.spent += r.price;
+        this.s.stats.deals++;
+        acquire(this.s, it, r.price);
+        audio.play('coins');
+        this.scene.burst(160, 120, 'coin', 24);
+        this.scene.putItem(it.def, it.variant);
+        this.renderHud();
+        this.toast(`<b>${j(displayName(it), '을/를')}</b> ${num(r.price)}냥에 낙찰받았다.`, 'gold', 4200);
+        this.save();
+        return this.say([r.line, '물건은 이제 주인장 것이오. 좋은 밤 되시길.'], () => this.leave(false, true));
+      }
+      this.scene.expr('neutral', 2);
+      this.auctionMenu(`${esc(r.line)}<span class="tell">${r.tell}</span>`);
+    };
+    const first = opened ? c.ask + step : c.ask;
+    const big = Math.round((opened ? c.ask * 1.25 : c.ask * 1.5) / 5) * 5;
+    const full = this.s.inventory.length >= G.capacity(this.s);
+    list.push(btn(opened ? '값을 올린다' : '입찰을 연다', bid(first), 'btn primary', { sub: full ? '진열장이 가득' : `${num(first)}냥`, disabled: full || first > this.s.coins }));
+    list.push(btn('크게 부른다', bid(big), 'btn', { sub: `${num(big)}냥`, disabled: full || big > this.s.coins }));
+    list.push(btn(opened ? '물러선다' : '지나친다', () => this.say([opened ? `${c.rival}께 낙찰이오. 다음 경매에서 뵙지.` : '아쉽군. 다음 경매에서 뵙지.'], () => this.leave()), 'btn ghost'));
+    const tag = `<div class="tag-card"><div class="tc-name">${displayName(it)}</div><div class="tc-row">상태 ${stars(it.condition)}</div><div class="tc-row">짐작 <b>${num(lo)}~${num(hi)}</b>냥</div><div class="tc-row dim">금고 ${num(this.s.coins)}냥</div></div>`;
+    const head = note ?? (opened ? '' : `시작가는 ${coin(c.ask)}냥이오.`);
+    this.actions(`<span class="said">${head || `지금 호가는 ${coin(c.ask)}냥.`}</span>${tag}`, list);
   }
 
   pickForBuyer() {
@@ -1407,6 +1489,12 @@ export class App {
       head.innerHTML = `<div class="ph-title">가게 손보기</div><div class="ph-sub"><span>${coin(s.coins)}냥</span><span>명성 ${s.rep}, ${G.repTitle(s.rep)}</span></div>`;
       head.appendChild(btn('닫기', () => this.popOverlay(), 'btn ghost sm'));
       grid.innerHTML = '';
+      const t = tierOf(s);
+      const perks = REP_TIERS.slice(1, t + 1).flatMap((x) => x.perks);
+      const nx = nextTier(s);
+      grid.appendChild(
+        el('div', 'rep-box', `<div class="rb-now">명성 ${s.rep}, ${REP_TIERS[t].name}</div>${perks.length ? `<div class="rb-perks small">${perks.map((x) => `<span>${x}</span>`).join('')}</div>` : '<div class="rb-perks small dim">아직 이 가게를 아는 이가 없다.</div>'}${nx ? `<div class="rb-next small">명성 ${nx.at}이 되면 「${nx.name}」. ${nx.perks.join(', ')}.</div>` : ''}`),
+      );
       for (const grp of ['도구', '가게', '편의'] as const) {
         grid.appendChild(el('div', 'up-group', grp));
         for (const u of UPGRADES.filter((x) => x.group === grp)) {
