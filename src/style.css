@@ -50,6 +50,9 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 button, .inv-cell, .cx-cell, .scene, [role='button'] { cursor: var(--cur-hand), pointer; }
 button:disabled { cursor: var(--cur-arrow), not-allowed; }
 
+/* the stage is laid out at 1280+ px and scaled down; this box keeps that width from
+   widening the page itself (phones would otherwise zoom the whole layout out to fit it) */
+#app { position: fixed; inset: 0; overflow: hidden; touch-action: manipulation; }
 .stage {
   position: absolute;
   left: 0;
